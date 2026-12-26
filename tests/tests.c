@@ -937,6 +937,102 @@ static void test_service(const char *self)
     cfg_free(&c);
 }
 
+/* Stand-ins: pw-reserve says it has the card and holds it until it is
+ * ended; the modem just waits. FAKE_RESERVE_LOG gets their story. */
+static void fake_note(const char *what)
+{
+    const char *p = getenv("FAKE_RESERVE_LOG");
+    FILE *f = p ? fopen(p, "a") : NULL;
+    if (f) {
+        fputs(what, f);
+        fclose(f);
+    }
+}
+
+static void fake_reserve_end(int sig)
+{
+    (void)sig;
+    fake_note("released\n");
+    _exit(0);
+}
+
+static int fake_reserve(int argc, char **argv)
+{
+    sbuf b;
+    sb_init(&b);
+    for (int i = 1; i < argc; i++) sb_printf(&b, "%s%s", argv[i], i + 1 < argc ? " " : "\n");
+    fake_note(b.s);
+    sb_free(&b);
+    signal(SIGTERM, fake_reserve_end);
+    printf("reserve acquired\n");
+    fflush(stdout);
+    for (;;) pause();
+    return 0;
+}
+
+static int fake_modem(void)
+{
+    for (;;) pause();
+    return 0;
+}
+
+static int process_alive(int pid);
+
+/* A modem start borrows the radio's sound card (card 3, "Device", in the
+ * test /proc/asound) and gives it back when the modem stops. */
+static void test_borrow(const char *self)
+{
+    current = "sound card borrow";
+    CHECK(dev_audio_card_num(dev_root(), "plughw:CARD=Device,DEV=0") == 3);
+    CHECK(dev_audio_card_num(dev_root(), "plughw:CARD=QMX,DEV=0") == 2);
+    CHECK(dev_audio_card_num(dev_root(), "hw:2,0") == 2);
+    CHECK(dev_audio_card_num(dev_root(), "plughw:1") == 1);
+    CHECK(dev_audio_card_num(dev_root(), "plughw:CARD=Nope,DEV=0") == -1);
+    CHECK(dev_audio_card_num(dev_root(), "default") == -1);
+    CHECK(dev_audio_card_num(dev_root(), "pipewire") == -1);
+
+    char bindir[ZL_PATH], fake[ZL_PATH], rlog[ZL_PATH];
+    path_join(bindir, sizeof bindir, sandbox, "bin"); /* on PATH since test_service */
+    path_join(fake, sizeof fake, bindir, "pw-reserve");
+    CHECK(symlink(self, fake) == 0);
+    path_join(fake, sizeof fake, bindir, "ardopcf");
+    CHECK(symlink(self, fake) == 0);
+    path_join(rlog, sizeof rlog, sandbox, "reserve.log");
+    setenv("FAKE_RESERVE_LOG", rlog, 1);
+
+    config_t c;
+    test_cfg(&c, "vox");
+    cfg_set_bool(&c, "rig.enabled", 0);
+    cfg_set_str(&c, "audio.capture", "plughw:CARD=Device,DEV=0");
+    cfg_set_str(&c, "audio.playback", "plughw:CARD=Device,DEV=0");
+    cfg_set_int(&c, "ardop.port", free_port());
+    char msg[256] = "";
+    int rc = svc_start(&c, SVC_ARDOP, msg, sizeof msg);
+    CHECK(rc == 0);
+    if (rc) fprintf(stderr, "  start: %s\n", msg);
+    char *t = read_file(rlog, NULL);
+    CHECK(t && !strcmp(t, "-n Audio3 -a ZeroLink -p 100 -r\n")); /* once: in and out are one card */
+    free(t);
+    char *log = svc_tail(SVC_ARDOP, 20);
+    CHECK(strstr(log, "[zerolink] sound card 3 (Audio3): borrowed from the sound server until the modem stops\n"));
+    free(log);
+    int pid = svc_pid(SVC_ARDOP);
+    svc_stop(SVC_ARDOP, msg, sizeof msg);
+    CHECK(pid <= 0 || !process_alive(pid));
+    for (int i = 0; i < 40; i++) { /* pw-reserve follows the modem */
+        t = read_file(rlog, NULL);
+        int done = t && strstr(t, "released\n");
+        free(t);
+        if (done) break;
+        usleep(50000);
+    }
+    t = read_file(rlog, NULL);
+    CHECK(t && strstr(t, "released\n"));
+    free(t);
+    unsetenv("FAKE_RESERVE_LOG");
+    cfg_free(&c);
+}
+
 /* Gone, or a zombie waiting for whatever init the system has to reap it. */
 static int process_alive(int pid)
 {
@@ -1678,6 +1774,8 @@ int main(int argc, char **argv)
 {
     char *base = basename(argv[0]);
     if (!strcmp(base, "rigctld")) return fake_rigctld(argc, argv);
+    if (!strcmp(base, "pw-reserve")) return fake_reserve(argc, argv);
+    if (!strcmp(base, "ardopcf")) return fake_modem();
 
     char self[ZL_PATH];
     ssize_t sl = readlink("/proc/self/exe", self, sizeof self - 1);
@@ -1727,6 +1825,7 @@ int main(int argc, char **argv)
     test_pick();
     test_fbfile();
     test_service(self);
+    test_borrow(self);
     test_rig();
     test_about();
     test_report();

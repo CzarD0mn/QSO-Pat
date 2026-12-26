@@ -56,6 +56,9 @@ int dev_audio_auto(const char *root, const char *hints, int capture, const char 
 int dev_audio_present(const char *root, const char *value, int capture);
 /* Card id out of plughw:CARD=<id>[,DEV=n] ("" if none). */
 void dev_audio_card(const char *value, char *out, int outsz);
+/* ALSA card number of a device value (plughw:CARD=X,DEV=n, hw:2,0,
+ * plughw:2), or -1 (default, pipewire, a card that isn't there). */
+int dev_audio_card_num(const char *root, const char *value);
 /* Short display name: by-id path -> ttyUSB0, plughw:CARD=QMX,DEV=0 -> QMX. */
 void dev_short_name(const char *root, const char *value, char *out, int outsz);
 

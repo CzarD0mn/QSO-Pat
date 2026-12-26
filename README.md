@@ -177,6 +177,15 @@ Peak -14 dBFS  [###########|....]
   without a level control (some radios' built-in codecs) says so: use the
   radio's own USB audio level menu then.
 
+**The desktop's sound server.** PipeWire may use the radio's USB sound card
+as its speaker (on the CardputerZero it picks it as the default), and a
+modem that opens the card then fails with "Device or resource busy". When
+ARDOP, Mercury or Dire Wolf starts, ZeroLink borrows the card through
+PipeWire's device reservation (`pw-reserve`, from `pipewire-bin`), and gives
+it back when the modem stops, including when ZeroLink closes and stops it.
+The modem's log says whether the card was borrowed, or which program still
+had it open.
+
 ## Radio profiles
 
 For an operator with more than one radio. **Settings → Profile** saves the

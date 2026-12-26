@@ -4,10 +4,13 @@
 #include <errno.h>
 #include <stdarg.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -342,9 +345,92 @@ int svc_active_audio(void)
     return -1;
 }
 
-/* Start argv detached (double fork, new session, output to log).
+/* ---- borrowing the sound card from the sound server ----------------
+ * A desktop sound server may hold the radio's sound card: on the
+ * CardputerZero, WirePlumber makes a USB sound card the default speaker,
+ * and a modem that opens it while anything plays fails with "Device or
+ * resource busy". Before a modem starts, ZeroLink asks for the card through
+ * the standard device reservation (org.freedesktop.ReserveDevice1.AudioN,
+ * with PipeWire's pw-reserve) and the sound server lets go of it.
+ * pw-reserve runs as the modem's child and is ended with it
+ * (PR_SET_PDEATHSIG), so the card goes back to the sound server, and other
+ * apps, when the modem stops, crashes, or is stopped as ZeroLink closes. */
+
+#define BORROW_WAIT_MS 3000
+
+static int card_idle(const char *root, int card)
+{
+    char pat[300];
+    snprintf(pat, sizeof pat, "%s/proc/asound/card%d/pcm*/sub*/status", root, card);
+    glob_t g;
+    int idle = 1;
+    if (glob(pat, 0, NULL, &g) == 0) {
+        for (size_t i = 0; i < g.gl_pathc && idle; i++) {
+            char *t = read_file(g.gl_pathv[i], NULL);
+            idle = !t || !strncmp(t, "closed", 6);
+            free(t);
+        }
+        globfree(&g);
+    }
+    return idle;
+}
+
+/* Has the log gained this text since offset `from`? */
+static int log_has(const char *log, off_t from, const char *text)
+{
+    char *t = read_file(log, NULL);
+    int yes = t && (off_t)strlen(t) > from && strstr(t + from, text);
+    free(t);
+    return yes;
+}
+
+/* In the modem's process, before it execs: output already goes to log. */
+static void borrow_card(const char *reserve, int card, const char *log)
+{
+    char name[16];
+    snprintf(name, sizeof name, "Audio%d", card);
+    const char *how = "not borrowed: pw-reserve is not installed";
+    if (reserve) {
+        struct stat st;
+        off_t from = fstat(1, &st) == 0 ? st.st_size : 0;
+        pid_t me = getpid(), p = fork();
+        if (p == 0) {
+            prctl(PR_SET_PDEATHSIG, SIGTERM); /* ends with the modem */
+            if (getppid() != me) _exit(0);
+            const char *rt = getenv("XDG_RUNTIME_DIR");
+            if (!getenv("DBUS_SESSION_BUS_ADDRESS") && rt) {
+                char bus[300];
+                snprintf(bus, sizeof bus, "unix:path=%s/bus", rt);
+                setenv("DBUS_SESSION_BUS_ADDRESS", bus, 1);
+            }
+            execl(reserve, reserve, "-n", name, "-a", "ZeroLink", "-p", "100", "-r", (char *)NULL);
+            _exit(127);
+        }
+        how = "not borrowed: pw-reserve did not start";
+        for (int t = 0; p > 0 && t < BORROW_WAIT_MS / 50; t++) {
+            if (log_has(log, from, "reserve acquired")) {
+                how = "borrowed from the sound server until the modem stops";
+                break;
+            }
+            if (waitpid(p, NULL, WNOHANG) == p) {
+                how = "not borrowed: pw-reserve stopped (no sound server session?)";
+                break;
+            }
+            how = "not borrowed: the sound server did not answer";
+            usleep(50000);
+        }
+    }
+    int idle = 0;
+    for (int t = 0; t < BORROW_WAIT_MS / 50 && !(idle = card_idle(dev_root(), card)); t++) usleep(50000);
+    dprintf(1, "[zerolink] sound card %d (%s): %s%s\n", card, name, how,
+            idle ? "" : "; another program still has it open (fuser -v /dev/snd/*)");
+}
+
+/* Start argv detached (double fork, new session, output to log), after
+ * borrowing these sound cards (reserve: pw-reserve's path, or NULL).
  * Returns the daemon's pid, or -errno if exec failed. */
-static int spawn_detached(char *const argv[], const char *log, const char *cwd)
+static int spawn_detached(char *const argv[], const char *log, const char *cwd, const int *cards, int ncards,
+                          const char *reserve)
 {
     int pidpipe[2], errpipe[2];
     if (pipe2(pidpipe, O_CLOEXEC) < 0) return -errno;
@@ -370,6 +456,7 @@ static int spawn_detached(char *const argv[], const char *log, const char *cwd)
             dup2(out, 2);
         }
         if (cwd && chdir(cwd) < 0) {}
+        for (int i = 0; i < ncards; i++) borrow_card(reserve, cards[i], log);
         execv(argv[0], argv);
         int e = errno;
         if (write(errpipe[1], &e, sizeof e) < 0) {}
@@ -477,7 +564,17 @@ static int svc_spawn(config_t *c, int svc, char *msg, size_t n)
     free(banner);
     free(cmd);
 
-    int pid = spawn_detached(argv.v, log, path_state_dir());
+    int cards[2], nc = 0;
+    if (svc < SVC_AUDIO_COUNT)
+        for (int cap = 1; cap >= 0; cap--) {
+            char dev[128];
+            int k = audio_device(c, cap, dev, sizeof dev) == 0 ? dev_audio_card_num(dev_root(), dev) : -1;
+            if (k >= 0 && (nc == 0 || cards[0] != k)) cards[nc++] = k;
+        }
+    char reserve[ZL_PATH] = "", *rp = nc ? which("pw-reserve") : NULL;
+    if (rp) scopy(reserve, sizeof reserve, rp);
+    free(rp); /* nothing malloc'd crosses the fork */
+    int pid = spawn_detached(argv.v, log, path_state_dir(), cards, nc, *reserve ? reserve : NULL);
     sv_free(&argv);
     if (pid < 0) {
         snprintf(msg, n, "Could not start %s: %s", sp->binary, strerror(-pid));

@@ -413,6 +413,23 @@ void dev_audio_card(const char *value, char *out, int outsz)
     snprintf(out, (size_t)outsz, "%.*s", (int)strcspn(id, ","), id);
 }
 
+int dev_audio_card_num(const char *root, const char *value)
+{
+    if (!value) return -1;
+    char id[40];
+    dev_audio_card(value, id, sizeof id);
+    if (!id[0]) { /* hw:2,0 / plughw:2 */
+        const char *p = !strncmp(value, "hw:", 3) ? value + 3 : !strncmp(value, "plughw:", 7) ? value + 7 : NULL;
+        if (!p || *p < '0' || *p > '9') return -1;
+        return atoi(p);
+    }
+    card_t cards[16];
+    int nc = read_cards(root, cards, 16);
+    for (int i = 0; i < nc; ++i)
+        if (!strcmp(cards[i].id, id)) return cards[i].num;
+    return -1;
+}
+
 int dev_audio_present(const char *root, const char *value, int capture)
 {
     if (!value || !value[0]) return 1;
