@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -71,6 +72,7 @@ static const char *current;
 
 static char sandbox[ZL_PATH];
 static int process_alive(int pid);
+static int zombie_children(void);
 
 static int sv_index(const strv *a, const char *s)
 {
@@ -926,6 +928,8 @@ static void test_service(const char *self)
     svc_stop(SVC_RIG, msg, sizeof msg);
     CHECK(svc_pid(SVC_RIG) == 0);
     CHECK(!is_file(pf));
+    CHECK(svc_keepers() == 0);
+    CHECK(zombie_children() == 0);
     CHECK(pid <= 0 || !process_alive(pid));
     if (pid > 0 && process_alive(pid)) { /* say what it was doing */
         char p[64];
@@ -976,7 +980,30 @@ static int fake_modem(void)
     return 0;
 }
 
-static int process_alive(int pid);
+/* Finished children of this process nobody has collected. */
+static int zombie_children(void)
+{
+    char pat[64];
+    snprintf(pat, sizeof pat, "/proc/%d/task/%d/children", getpid(), getpid());
+    char *t = read_file(pat, NULL);
+    int n = 0;
+    for (char *p = t; p && *p;) {
+        char *end;
+        long pid = strtol(p, &end, 10);
+        if (end == p || pid <= 0) break;
+        p = end;
+        char sp[64];
+        snprintf(sp, sizeof sp, "/proc/%ld/stat", pid);
+        char *st = read_file(sp, NULL), *rp = st ? strrchr(st, ')') : NULL;
+        if (rp && rp[1] == ' ' && rp[2] == 'Z') {
+            fprintf(stderr, "  zombie child %ld: %s", pid, st);
+            n++;
+        }
+        free(st);
+    }
+    free(t);
+    return n;
+}
 
 /* A modem start borrows the radio's sound card (card 3, "Device", in the
  * test /proc/asound) and gives it back when the modem stops. */
@@ -1029,6 +1056,10 @@ static void test_borrow(const char *self)
     t = read_file(rlog, NULL);
     CHECK(t && strstr(t, "released\n"));
     free(t);
+    /* Nothing left behind: the keeper collected the modem and pw-reserve,
+     * and svc_stop collected the keeper. */
+    CHECK(svc_keepers() == 0);
+    CHECK(zombie_children() == 0);
     unsetenv("FAKE_RESERVE_LOG");
     cfg_free(&c);
 }
@@ -1776,6 +1807,10 @@ int main(int argc, char **argv)
     if (!strcmp(base, "rigctld")) return fake_rigctld(argc, argv);
     if (!strcmp(base, "pw-reserve")) return fake_reserve(argc, argv);
     if (!strcmp(base, "ardopcf")) return fake_modem();
+
+    /* Adopt orphans, like the CardputerZero launcher: a daemon left
+     * uncollected then shows up as a zombie child here. */
+    prctl(PR_SET_CHILD_SUBREAPER, 1);
 
     char self[ZL_PATH];
     ssize_t sl = readlink("/proc/self/exe", self, sizeof self - 1);

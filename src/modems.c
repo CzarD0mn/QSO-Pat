@@ -311,6 +311,7 @@ static int alive(int pid, const char *binary)
 
 int svc_pid(int svc)
 {
+    svc_reap(); /* the UI asks often: finished keepers go here */
     char pf[ZL_PATH];
     pidfile(svc, pf, sizeof pf);
     char *s = read_file(pf, NULL);
@@ -426,8 +427,65 @@ static void borrow_card(const char *reserve, int card, const char *log)
             idle ? "" : "; another program still has it open (fuser -v /dev/snd/*)");
 }
 
-/* Start argv detached (double fork, new session, output to log), after
- * borrowing these sound cards (reserve: pw-reserve's path, or NULL).
+/* ---- keepers ------------------------------------------------------
+ * Each daemon runs under a small keeper process (a fork of ZeroLink, in a
+ * session of its own) that stays its parent: it collects the daemon, and
+ * the daemon's pw-reserve, when they exit (PR_SET_CHILD_SUBREAPER), and
+ * ZeroLink collects the keeper. Without it a finished daemon is handed to
+ * whatever adopts orphans; the CardputerZero launcher adopts them and never
+ * collects them, so every modem run used to leave zombies behind. A keeper
+ * outliving ZeroLink (modems left running) is adopted the same way, so one
+ * zombie per such run is still possible. */
+
+#define MAX_KEEPERS 16
+static pid_t g_keepers[MAX_KEEPERS];
+
+void svc_reap(void)
+{
+    for (int i = 0; i < MAX_KEEPERS; i++)
+        if (g_keepers[i] > 0 && waitpid(g_keepers[i], NULL, WNOHANG) != 0) g_keepers[i] = 0;
+}
+
+int svc_keepers(void)
+{
+    svc_reap();
+    int n = 0;
+    for (int i = 0; i < MAX_KEEPERS; i++) n += g_keepers[i] > 0;
+    return n;
+}
+
+static void keeper_add(pid_t pid)
+{
+    svc_reap();
+    for (int i = 0; i < MAX_KEEPERS; i++)
+        if (g_keepers[i] <= 0) {
+            g_keepers[i] = pid;
+            return;
+        }
+    /* all slots busy (can't happen with four services): it is collected
+     * by whoever adopts it after ZeroLink exits */
+}
+
+/* The keeper: wait for every descendant left to it, then exit. */
+static void keeper_run(void)
+{
+    signal(SIGHUP, SIG_IGN);
+    signal(SIGINT, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);
+    int null = open("/dev/null", O_RDWR);
+    if (null >= 0) {
+        dup2(null, 0);
+        dup2(null, 1);
+        dup2(null, 2);
+    }
+    close_range(3, ~0U, 0); /* ZeroLink's sockets, terminal and the start pipes */
+    for (;;)
+        if (waitpid(-1, NULL, 0) < 0 && errno != EINTR) break;
+    _exit(0);
+}
+
+/* Start argv detached (in a new session, under a keeper, output to log),
+ * after borrowing these sound cards (reserve: pw-reserve's path, or NULL).
  * Returns the daemon's pid, or -errno if exec failed. */
 static int spawn_detached(char *const argv[], const char *log, const char *cwd, const int *cards, int ncards,
                           const char *reserve)
@@ -439,11 +497,12 @@ static int spawn_detached(char *const argv[], const char *log, const char *cwd, 
     if (child < 0) return -errno;
     if (child == 0) {
         setsid();
+        prctl(PR_SET_CHILD_SUBREAPER, 1); /* pw-reserve comes here when the daemon exits */
         pid_t gc = fork();
         if (gc < 0) _exit(1);
         if (gc > 0) {
-            if (write(pidpipe[1], &gc, sizeof gc) < 0) _exit(1);
-            _exit(0);
+            if (write(pidpipe[1], &gc, sizeof gc) < 0) {}
+            keeper_run();
         }
         signal(SIGPIPE, SIG_DFL);
         signal(SIGINT, SIG_DFL);
@@ -470,7 +529,7 @@ static int spawn_detached(char *const argv[], const char *log, const char *cwd, 
     ssize_t r = read(errpipe[0], &e, sizeof e); /* EOF on successful exec */
     close(pidpipe[0]);
     close(errpipe[0]);
-    waitpid(child, NULL, 0);
+    keeper_add(child);
     if (r == sizeof e) return -e;
     return gc > 0 ? (int)gc : -ECHILD;
 }
@@ -631,6 +690,14 @@ void svc_stop(int svc, char *msg, size_t n)
     char pf[ZL_PATH];
     pidfile(svc, pf, sizeof pf);
     unlink(pf);
+    for (int i = 0; i < 20; i++) { /* its keeper follows within moments */
+        svc_reap();
+        if (!svc_keepers()) break;
+        int busy = 0;
+        for (int s = 0; s < SVC_COUNT; s++) busy |= s != svc && svc_pid(s) > 0;
+        if (busy) break; /* other daemons' keepers stay */
+        usleep(50000);
+    }
     snprintf(msg, n, "%s stopped", SERVICES[svc].title);
 }
 

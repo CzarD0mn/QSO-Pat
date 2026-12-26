@@ -45,6 +45,10 @@ void svc_stop(int svc, char *msg, size_t n);
 void svc_stop_all(void);
 int svc_wait_ready(const config_t *c, int svc, int timeout_ms);
 char *svc_tail(int svc, int lines); /* last lines of the log, malloc'd */
+/* Collect finished keepers (the processes daemons run under); returns
+ * how many are still running. Called from svc_pid() and svc_stop(). */
+void svc_reap(void);
+int svc_keepers(void);
 int svc_active_audio(void); /* running sound-card modem or -1 */
 
 
