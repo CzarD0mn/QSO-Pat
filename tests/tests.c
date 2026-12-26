@@ -1387,6 +1387,69 @@ static void test_devices(void)
     cfg_free(&c);
 }
 
+/* A sound modem that dies (here: kill -9, as in a crash) must not leave
+ * the radio keyed: its keeper sends PTT off to rigctld, and a normal stop
+ * does the same before rigctld goes. */
+static void test_unkey(void)
+{
+    current = "unkey on modem exit";
+    char cfgpath[ZL_PATH], rlog[ZL_PATH];
+    path_join(cfgpath, sizeof cfgpath, sandbox, "unkeytest/config.json");
+    path_join(rlog, sizeof rlog, sandbox, "unkey-rig.log");
+    config_t c;
+    cfg_load(&c, cfgpath);
+    cfg_set_str(&c, "station.callsign", "K1ABC");
+    cfg_set_str(&c, "ptt.method", "rigctld");
+    cfg_set_bool(&c, "rig.enabled", 1);
+    cfg_set_str(&c, "rig.radio", "qmx");
+    cfg_set_int(&c, "rig.model", 2057);
+    cfg_set_int(&c, "rig.port", free_port());
+    cfg_set_bool(&c, "rig.data_mode", 0);
+    cfg_set_str(&c, "audio.capture", "plughw:CARD=Device,DEV=0");
+    cfg_set_str(&c, "audio.playback", "plughw:CARD=Device,DEV=0");
+    cfg_set_int(&c, "ardop.port", free_port());
+    setenv("FAKE_RIG_LOG", rlog, 1);
+    char msg[256] = "";
+    int rc = svc_start(&c, SVC_ARDOP, msg, sizeof msg); /* starts rigctld first */
+    CHECK(rc == 0);
+    if (rc) fprintf(stderr, "  start: %s\n", msg);
+    CHECK(svc_pid(SVC_RIG) > 0);
+
+    /* the crash */
+    int pid = svc_pid(SVC_ARDOP);
+    CHECK(pid > 0);
+    unlink(rlog);
+    if (pid > 0) kill(pid, SIGKILL);
+    int sent = 0;
+    for (int i = 0; i < 60 && !sent; i++) {
+        char *t = read_file(rlog, NULL);
+        sent = t && strstr(t, "T 0\n");
+        free(t);
+        if (!sent) usleep(50000);
+    }
+    CHECK(sent);
+    char *log = svc_tail(SVC_ARDOP, 10);
+    CHECK(strstr(log, "[zerolink] ardopcf ended (killed by signal 9): PTT off sent to rigctld\n"));
+    free(log);
+    CHECK(svc_pid(SVC_ARDOP) == 0);
+
+    /* a normal stop unkeys too, before rigctld is stopped */
+    rc = svc_start(&c, SVC_ARDOP, msg, sizeof msg);
+    CHECK(rc == 0);
+    unlink(rlog);
+    svc_stop_all();
+    char *t = read_file(rlog, NULL);
+    CHECK(t && strstr(t, "T 0\n"));
+    free(t);
+    log = svc_tail(SVC_ARDOP, 10);
+    CHECK(strstr(log, "[zerolink] ardopcf ended (killed by signal 15): PTT off sent to rigctld\n"));
+    free(log);
+    CHECK(svc_keepers() == 0);
+    CHECK(zombie_children() == 0);
+    unsetenv("FAKE_RIG_LOG");
+    cfg_free(&c);
+}
+
 /* rigctld probing with the fake: a QMX on Hamlib 4.5 (no model 2057) falls
  * back to the TS-480 backend and remembers it; data mode falls back to USB. */
 static void test_rig(void)
@@ -1585,6 +1648,7 @@ static int fake_rigctld(int argc, char **argv)
             if (is_dead) snprintf(out, sizeof out, "RPRT -5\n");
             else if (!strcmp(cmd, "f")) snprintf(out, sizeof out, "get_freq:\nFrequency: %lld\nRPRT 0\n", freq);
             else if (!strcmp(cmd, "t") && ptt) snprintf(out, sizeof out, "get_ptt:\nPTT: %s\nRPRT 0\n", ptt);
+            else if (!strcmp(cmd, "T 0") || !strcmp(cmd, "T 1")) snprintf(out, sizeof out, "set_ptt: %s\nRPRT 0\n", cmd + 2);
             else if (!strcmp(cmd, "m")) snprintf(out, sizeof out, "get_mode:\nMode: %s\nPassband: %d\nRPRT 0\n", mode, pb);
             else if (!strncmp(cmd, "F ", 2)) {
                 freq = atoll(cmd + 2);
@@ -1862,6 +1926,7 @@ int main(int argc, char **argv)
     test_service(self);
     test_borrow(self);
     test_rig();
+    test_unkey();
     test_about();
     test_report();
 

@@ -186,6 +186,14 @@ it back when the modem stops, including when ZeroLink closes and stops it.
 The modem's log says whether the card was borrowed, or which program still
 had it open.
 
+**A modem that dies doesn't leave the radio keyed.** With rig control on,
+whenever ARDOP, Mercury or Dire Wolf ends (stopped, crashed or killed),
+ZeroLink sends PTT off through rigctld and notes it in the modem's log.
+Whoever keyed the radio may not be there to unkey it: Pat keys it for ARDOP
+and did not release PTT when ardopcf was killed mid-transmission. Other PTT
+methods (serial RTS/DTR, CM108, GPIO) are held by the modem itself and are
+not covered.
+
 ## Radio profiles
 
 For an operator with more than one radio. **Settings → Profile** saves the

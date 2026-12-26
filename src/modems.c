@@ -435,39 +435,84 @@ static void borrow_card(const char *reserve, int card, const char *log)
  * whatever adopts orphans; the CardputerZero launcher adopts them and never
  * collects them, so every modem run used to leave zombies behind. A keeper
  * outliving ZeroLink (modems left running) is adopted the same way, so one
- * zombie per such run is still possible. */
+ * zombie per such run is still possible.
+ *
+ * When a sound modem exits, however it ends (stopped, crashed, killed), its
+ * keeper also tells rigctld to unkey the radio. Whoever keyed it (Pat for
+ * ARDOP, Mercury and Dire Wolf themselves) may not be there to unkey: on
+ * 2026-12-26 a killed ardopcf left an X6200 transmitting, because Pat did
+ * not release PTT when the TNC went away. */
 
 #define MAX_KEEPERS 16
-static pid_t g_keepers[MAX_KEEPERS];
+static struct {
+    pid_t pid;
+    int svc;
+} g_keepers[MAX_KEEPERS];
 
 void svc_reap(void)
 {
     for (int i = 0; i < MAX_KEEPERS; i++)
-        if (g_keepers[i] > 0 && waitpid(g_keepers[i], NULL, WNOHANG) != 0) g_keepers[i] = 0;
+        if (g_keepers[i].pid > 0 && waitpid(g_keepers[i].pid, NULL, WNOHANG) != 0) g_keepers[i].pid = 0;
 }
 
 int svc_keepers(void)
 {
     svc_reap();
     int n = 0;
-    for (int i = 0; i < MAX_KEEPERS; i++) n += g_keepers[i] > 0;
+    for (int i = 0; i < MAX_KEEPERS; i++) n += g_keepers[i].pid > 0;
     return n;
 }
 
-static void keeper_add(pid_t pid)
+static void keeper_add(pid_t pid, int svc)
 {
     svc_reap();
     for (int i = 0; i < MAX_KEEPERS; i++)
-        if (g_keepers[i] <= 0) {
-            g_keepers[i] = pid;
+        if (g_keepers[i].pid <= 0) {
+            g_keepers[i].pid = pid;
+            g_keepers[i].svc = svc;
             return;
         }
     /* all slots busy (can't happen with four services): it is collected
      * by whoever adopts it after ZeroLink exits */
 }
 
-/* The keeper: wait for every descendant left to it, then exit. */
-static void keeper_run(void)
+/* Wait (up to ms) for the keepers of this service to finish: they unkey
+ * the radio first, and rigctld must still be there for that. */
+static void keepers_wait(int svc, int ms)
+{
+    for (int t = 0; t <= ms; t += 50) {
+        svc_reap();
+        int left = 0;
+        for (int i = 0; i < MAX_KEEPERS; i++) left |= g_keepers[i].pid > 0 && g_keepers[i].svc == svc;
+        if (!left) return;
+        usleep(50000);
+    }
+}
+
+/* In the keeper: the daemon has ended. PTT off through rigctld, noted in
+ * the daemon's log. */
+static void keeper_unkey(int port, const char *log, const char *name, int status)
+{
+    char how[48];
+    if (WIFSIGNALED(status)) snprintf(how, sizeof how, "killed by signal %d", WTERMSIG(status));
+    else snprintf(how, sizeof how, "exit code %d", WEXITSTATUS(status));
+    rig_close(); /* a copy of ZeroLink's connection, if it had one: not ours */
+    rig_set_timeout(2000);
+    int rc = rig_open(port, 1500) == 0 ? rig_ptt_off() : -1;
+    const char *err = rc ? rig_error() : "";
+    rig_close();
+    int fd = open(log, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+        dprintf(fd, "[zerolink] %s ended (%s): %s%s\n", name, how,
+                rc == 0 ? "PTT off sent to rigctld" : "could not send PTT off to rigctld: ",
+                rc == 0 ? "" : (err && *err ? err : "no answer"));
+        close(fd);
+    }
+}
+
+/* The keeper: wait for every descendant left to it, then exit. daemon is
+ * the modem's pid; unkey_port its rigctld (0 = don't unkey). */
+static void keeper_run(pid_t daemon, int unkey_port, const char *log, const char *name)
 {
     signal(SIGHUP, SIG_IGN);
     signal(SIGINT, SIG_IGN);
@@ -479,8 +524,13 @@ static void keeper_run(void)
         dup2(null, 2);
     }
     close_range(3, ~0U, 0); /* ZeroLink's sockets, terminal and the start pipes */
-    for (;;)
-        if (waitpid(-1, NULL, 0) < 0 && errno != EINTR) break;
+    for (;;) {
+        int st = 0;
+        pid_t p = waitpid(-1, &st, 0);
+        if (p < 0 && errno == EINTR) continue;
+        if (p < 0) break;
+        if (p == daemon && unkey_port > 0) keeper_unkey(unkey_port, log, name, st);
+    }
     _exit(0);
 }
 
@@ -488,8 +538,9 @@ static void keeper_run(void)
  * after borrowing these sound cards (reserve: pw-reserve's path, or NULL).
  * Returns the daemon's pid, or -errno if exec failed. */
 static int spawn_detached(char *const argv[], const char *log, const char *cwd, const int *cards, int ncards,
-                          const char *reserve)
+                          const char *reserve, int svc, int unkey_port)
 {
+    const char *name = strrchr(argv[0], '/') ? strrchr(argv[0], '/') + 1 : argv[0];
     int pidpipe[2], errpipe[2];
     if (pipe2(pidpipe, O_CLOEXEC) < 0) return -errno;
     if (pipe2(errpipe, O_CLOEXEC) < 0) return -errno;
@@ -502,7 +553,7 @@ static int spawn_detached(char *const argv[], const char *log, const char *cwd, 
         if (gc < 0) _exit(1);
         if (gc > 0) {
             if (write(pidpipe[1], &gc, sizeof gc) < 0) {}
-            keeper_run();
+            keeper_run(gc, unkey_port, log, name);
         }
         signal(SIGPIPE, SIG_DFL);
         signal(SIGINT, SIG_DFL);
@@ -529,7 +580,7 @@ static int spawn_detached(char *const argv[], const char *log, const char *cwd, 
     ssize_t r = read(errpipe[0], &e, sizeof e); /* EOF on successful exec */
     close(pidpipe[0]);
     close(errpipe[0]);
-    keeper_add(child);
+    keeper_add(child, svc);
     if (r == sizeof e) return -e;
     return gc > 0 ? (int)gc : -ECHILD;
 }
@@ -633,7 +684,9 @@ static int svc_spawn(config_t *c, int svc, char *msg, size_t n)
     char reserve[ZL_PATH] = "", *rp = nc ? which("pw-reserve") : NULL;
     if (rp) scopy(reserve, sizeof reserve, rp);
     free(rp); /* nothing malloc'd crosses the fork */
-    int pid = spawn_detached(argv.v, log, path_state_dir(), cards, nc, *reserve ? reserve : NULL);
+    /* PTT off through our rigctld when a sound modem ends (see keepers) */
+    int unkey = svc < SVC_AUDIO_COUNT && cfg_bool(c, "rig.enabled") ? (int)cfg_int(c, "rig.port", 4532) : 0;
+    int pid = spawn_detached(argv.v, log, path_state_dir(), cards, nc, *reserve ? reserve : NULL, svc, unkey);
     sv_free(&argv);
     if (pid < 0) {
         snprintf(msg, n, "Could not start %s: %s", sp->binary, strerror(-pid));
@@ -690,14 +743,7 @@ void svc_stop(int svc, char *msg, size_t n)
     char pf[ZL_PATH];
     pidfile(svc, pf, sizeof pf);
     unlink(pf);
-    for (int i = 0; i < 20; i++) { /* its keeper follows within moments */
-        svc_reap();
-        if (!svc_keepers()) break;
-        int busy = 0;
-        for (int s = 0; s < SVC_COUNT; s++) busy |= s != svc && svc_pid(s) > 0;
-        if (busy) break; /* other daemons' keepers stay */
-        usleep(50000);
-    }
+    keepers_wait(svc, 3000); /* it unkeys the radio, then follows within moments */
     snprintf(msg, n, "%s stopped", SERVICES[svc].title);
 }
 
