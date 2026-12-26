@@ -1033,6 +1033,16 @@ static void test_borrow(const char *self)
     cfg_set_str(&c, "audio.capture", "plughw:CARD=Device,DEV=0");
     cfg_set_str(&c, "audio.playback", "plughw:CARD=Device,DEV=0");
     cfg_set_int(&c, "ardop.port", free_port());
+    /* A power cut mid-write leaves NULs in the log: the borrow must still
+     * see pw-reserve's answer after them (it once waited 3 s instead). */
+    char alog[ZL_PATH];
+    svc_logfile(SVC_ARDOP, alog, sizeof alog);
+    paths_ensure();
+    FILE *af = fopen(alog, "a");
+    if (af) {
+        fwrite("before the cut\n\0\0\0\0\0\0\0\0", 1, 23, af);
+        fclose(af);
+    }
     char msg[256] = "";
     int rc = svc_start(&c, SVC_ARDOP, msg, sizeof msg);
     CHECK(rc == 0);
@@ -1215,6 +1225,29 @@ static void test_fbfile(void)
     fbdev_fill(&fb, 319, 169, 1, 1, 0x0000ff); /* drawing (319,169) = panel (0,319) */
     CHECK(((uint16_t *)fb.mem)[319 * 170] == 0x001f);
     fbdev_close(&fb);
+    unsetenv("ZEROLINK_FB_FILE");
+}
+
+static int quick_screen(void *arg) { return *(int *)arg; }
+
+/* Every framebuffer session leaves a start and an end line, with the reason. */
+static void test_fbterm_log(void)
+{
+    current = "framebuffer start/end log";
+    char spec[ZL_PATH + 32], log[ZL_PATH];
+    snprintf(spec, sizeof spec, "%s/fb2.raw:320x170:16", sandbox);
+    setenv("ZEROLINK_FB_FILE", spec, 1);
+    setenv("ZEROLINK_INPUT", "/dev/null", 1);
+    paths_ensure();
+    snprintf(log, sizeof log, "%s/zerolink.log", path_log_dir());
+    unlink(log);
+    int code = 3;
+    CHECK(fbterm_run("auto", "auto", quick_screen, &code) == 3);
+    char *t = read_file(log, NULL);
+    CHECK(t && strstr(t, "] ZeroLink " ZL_VERSION " started on the framebuffer (auto)\n"));
+    CHECK(t && strstr(t, "] ended: the screen closed; exit code 3\n"));
+    free(t);
+    unsetenv("ZEROLINK_INPUT");
     unsetenv("ZEROLINK_FB_FILE");
 }
 
@@ -1923,6 +1956,7 @@ int main(int argc, char **argv)
     test_font();
     test_pick();
     test_fbfile();
+    test_fbterm_log();
     test_service(self);
     test_borrow(self);
     test_rig();

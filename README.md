@@ -446,7 +446,7 @@ zerolink --tty              stay in the terminal
 |------|------|
 | `~/.config/zerolink/config.json` | ZeroLink settings |
 | `~/.config/zerolink/mercury.ini`, `direwolf.conf` | generated modem configs |
-| `~/.local/state/zerolink/logs/` | modem logs (`ardop.log`, `mercury.log`, `ax25.log`, `rig.log`), `pat-session.log`, install logs (`install-<component>.log`) |
+| `~/.local/state/zerolink/logs/` | modem logs (`ardop.log`, `mercury.log`, `ax25.log`, `rig.log`), `pat-session.log`, install logs (`install-<component>.log`), `zerolink.log` (when ZeroLink started on the device's screen and why it closed) |
 | `~/zerolink-report-<date>.txt` | a problem report from `zerolink report` |
 | `~/.local/share/applications/zerolink.desktop` | the desktop menu entry (`zerolink desktop`) |
 | `~/.local/state/zerolink/run/` | modem pid files |

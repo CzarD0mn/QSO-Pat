@@ -5,11 +5,13 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <termios.h>
 #include <unistd.h>
 #include <vterm.h>
@@ -102,6 +104,25 @@ static void on_term(int sig)
 {
     (void)sig;
     g_term = 1;
+}
+
+/* One line per start and end in logs/zerolink.log, flushed to the card at
+ * once: if the device freezes right after, the line is still there. */
+static void note(const char *fmt, ...)
+{
+    char path[ZL_PATH], line[256], when[32];
+    snprintf(path, sizeof path, "%s/zerolink.log", path_log_dir());
+    time_t t = time(NULL);
+    strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&t));
+    int k = snprintf(line, sizeof line, "%s [%d] ", when, (int)getpid());
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line + k, sizeof line - (size_t)k, fmt, ap);
+    va_end(ap);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    if (write(fd, line, strlen(line)) >= 0 && write(fd, "\n", 1) >= 0) fdatasync(fd);
+    close(fd);
 }
 
 static uint32_t rgb_of(VTermColor *c, int is_fg)
@@ -342,7 +363,11 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
     memset(&T, 0, sizeof T);
     T.master = -1;
     scopy(T.fbwant, sizeof T.fbwant, fbdev ? fbdev : "auto");
-    if (fbdev_open(&T.fb, T.fbwant) < 0) return -1;
+    note("ZeroLink %s started on the framebuffer (%s)", ZL_VERSION, T.fbwant);
+    if (fbdev_open(&T.fb, T.fbwant) < 0) {
+        note("ended: no framebuffer to draw on");
+        return -1;
+    }
     const char *in = getenv("ZEROLINK_INPUT");
     kbd_open(in && *in ? in : kbdev);
     layout();
@@ -404,9 +429,11 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
     int was_external = fbdev_external_connected();
     long long next_hotplug = now_ms() + HOTPLUG_MS;
     int status = 0;
+    const char *why = "the screen closed";
 
     for (;;) {
         if (g_term) {
+            why = "asked to stop (signal from the launcher or system)";
             stop_child();
             break;
         }
@@ -424,7 +451,10 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
         if (kt >= 0 && (timeout < 0 || kt < timeout)) timeout = kt;
         if (timeout < 0) timeout = 0;
         int r = poll(p, (nfds_t)n, timeout);
-        if (r < 0 && errno != EINTR) break;
+        if (r < 0 && errno != EINTR) {
+            why = "waiting for input failed";
+            break;
+        }
 
         if (r > 0 && (p[0].revents & (POLLIN | POLLHUP | POLLERR))) {
             char buf[8192];
@@ -437,6 +467,7 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
                     show_overlay(1);
                 }
             } else if (got == 0 || (errno != EINTR && errno != EAGAIN)) {
+                why = "the screen closed";
                 break; /* the UI exited */
             }
         }
@@ -458,6 +489,7 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
         }
         kbev_t hold;
         if (kbd_tick(&hold)) {
+            why = "esc held for 1 s";
             stop_child();
             break;
         }
@@ -482,7 +514,15 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
 
     if (T.child > 0) {
         int st = 0;
-        if (waitpid(T.child, &st, 0) == T.child) status = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+        if (waitpid(T.child, &st, 0) == T.child) {
+            status = WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+            if (WIFSIGNALED(st)) note("ended: %s; the screen was killed by signal %d", why, WTERMSIG(st));
+            else note("ended: %s; exit code %d", why, status);
+        } else {
+            note("ended: %s", why);
+        }
+    } else {
+        note("ended: %s", why);
     }
     fbdev_fill(&T.fb, 0, 0, fbdev_width(&T.fb), fbdev_height(&T.fb), 0);
     vterm_free(T.vt);

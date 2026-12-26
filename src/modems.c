@@ -376,13 +376,17 @@ static int card_idle(const char *root, int card)
     return idle;
 }
 
-/* Has the log gained this text since offset `from`? */
+/* Has the log gained this text since offset `from`? Only the new part is
+ * read, as bytes: a log can hold NULs (a power cut mid-write leaves a run of
+ * them), and a text search stopped there and never saw the new lines. */
 static int log_has(const char *log, off_t from, const char *text)
 {
-    char *t = read_file(log, NULL);
-    int yes = t && (off_t)strlen(t) > from && strstr(t + from, text);
-    free(t);
-    return yes;
+    int fd = open(log, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    char buf[8192];
+    ssize_t r = pread(fd, buf, sizeof buf, from);
+    close(fd);
+    return r > 0 && memmem(buf, (size_t)r, text, strlen(text)) != NULL;
 }
 
 /* In the modem's process, before it execs: output already goes to log. */
@@ -956,7 +960,10 @@ char *svc_tail(int svc, int lines)
         if (data[i - 1] == '\n' && i != len && ++seen >= lines) break;
         i--;
     }
-    char *out = xstrdup(data + i);
+    char *out = xmalloc(len - i + 1), *o = out; /* without NULs: see log_has() */
+    for (size_t k = i; k < len; k++)
+        if (data[k]) *o++ = data[k];
+    *o = 0;
     free(data);
     return out;
 }
