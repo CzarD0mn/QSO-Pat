@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -46,6 +47,92 @@ int component_installed(int i)
 void install_log_path(const char *what, char *out, size_t n)
 {
     snprintf(out, n, "%s/install-%s.log", path_log_dir(), what && *what ? what : "all");
+}
+
+/* How long the helper waits for processes an install left running. */
+#define LEFTOVER_WAIT_S 15
+
+static void on_alarm(int sig) { (void)sig; }
+
+/* The helper between ZeroLink and the install. It adopts every process
+ * the install leaves behind (PR_SET_CHILD_SUBREAPER) and collects them.
+ * Without it they go to the nearest subreaper: under the CardputerZero
+ * launcher that is APPLaunch, which never collects them, so sudo's
+ * monitor and apt's dpkg-preconfigure stayed as zombies after every
+ * install. Returns the command's exit status, 128 + signal if killed. */
+static int exec_collected(char *const argv[])
+{
+    prctl(PR_SET_CHILD_SUBREAPER, 1);
+    signal(SIGINT, SIG_IGN); /* Ctrl-C is the script's: keep collecting */
+    pid_t pid = fork();
+    if (pid < 0) return 127;
+    if (pid == 0) {
+        signal(SIGINT, SIG_DFL);
+        execvp(argv[0], argv);
+        perror(argv[0]);
+        _exit(127);
+    }
+    int st, rc = 127;
+    pid_t r;
+    while ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR) {}
+    if (r == pid) rc = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+    /* Collect what is left; a process still running after the wait goes
+     * to the next subreaper up, as before. */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_alarm; /* no SA_RESTART: the alarm ends waitpid */
+    sigaction(SIGALRM, &sa, NULL);
+    alarm(LEFTOVER_WAIT_S);
+    while (waitpid(-1, NULL, 0) > 0) {}
+    alarm(0);
+    return rc;
+}
+
+int install_exec(char *const argv[], FILE *lf)
+{
+    int pfd[2] = {-1, -1};
+    if (lf && pipe(pfd) < 0) pfd[0] = pfd[1] = -1;
+    fflush(stdout);
+    pid_t pid = fork();
+    int rc = 127;
+    if (pid == 0) {
+        signal(SIGPIPE, SIG_DFL);
+        if (pfd[1] >= 0) { /* stdin stays the terminal: sudo can still ask */
+            dup2(pfd[1], 1);
+            dup2(pfd[1], 2);
+            close(pfd[0]);
+            close(pfd[1]);
+        }
+        _exit(exec_collected(argv));
+    } else if (pid > 0) {
+        /* The script owns Ctrl-C while it runs. */
+        void (*old)(int) = signal(SIGINT, SIG_IGN);
+        if (pfd[0] >= 0) {
+            close(pfd[1]);
+            char buf[4096];
+            ssize_t r;
+            while ((r = read(pfd[0], buf, sizeof buf)) != 0) {
+                if (r < 0) {
+                    if (errno == EINTR) continue;
+                    break;
+                }
+                fwrite(buf, 1, (size_t)r, stdout);
+                fflush(stdout);
+                fwrite(buf, 1, (size_t)r, lf);
+                fflush(lf);
+            }
+            close(pfd[0]);
+        }
+        int st;
+        pid_t r;
+        while ((r = waitpid(pid, &st, 0)) < 0 && errno == EINTR) {}
+        if (r == pid) rc = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+        signal(SIGINT, old);
+    } else if (pfd[0] >= 0) {
+        close(pfd[0]);
+        close(pfd[1]);
+    }
+    return rc;
 }
 
 int install_run(const char *const keys[], int nkeys)
@@ -92,48 +179,7 @@ int install_run(const char *const keys[], int nkeys)
         fflush(lf);
     }
     free(cmd);
-    int pfd[2] = {-1, -1};
-    if (lf && pipe(pfd) < 0) pfd[0] = pfd[1] = -1;
-    pid_t pid = fork();
-    int rc = 127;
-    if (pid == 0) {
-        signal(SIGINT, SIG_DFL);
-        signal(SIGPIPE, SIG_DFL);
-        if (pfd[1] >= 0) { /* stdin stays the terminal: sudo can still ask */
-            dup2(pfd[1], 1);
-            dup2(pfd[1], 2);
-            close(pfd[0]);
-            close(pfd[1]);
-        }
-        execvp(a.v[0], a.v);
-        perror(a.v[0]);
-        _exit(127);
-    } else if (pid > 0) {
-        /* The script owns Ctrl-C while it runs. */
-        void (*old)(int) = signal(SIGINT, SIG_IGN);
-        if (pfd[0] >= 0) {
-            close(pfd[1]);
-            char buf[4096];
-            ssize_t r;
-            while ((r = read(pfd[0], buf, sizeof buf)) != 0) {
-                if (r < 0) {
-                    if (errno == EINTR) continue;
-                    break;
-                }
-                fwrite(buf, 1, (size_t)r, stdout);
-                fflush(stdout);
-                fwrite(buf, 1, (size_t)r, lf);
-                fflush(lf);
-            }
-            close(pfd[0]);
-        }
-        int st;
-        if (waitpid(pid, &st, 0) == pid) rc = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
-        signal(SIGINT, old);
-    } else if (pfd[0] >= 0) {
-        close(pfd[0]);
-        close(pfd[1]);
-    }
+    int rc = install_exec(a.v, lf);
     if (lf) {
         fprintf(lf, "\n# exit status %d\n", rc);
         fclose(lf);

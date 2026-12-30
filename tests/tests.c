@@ -7,6 +7,7 @@
  * uses that. */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
 #include <libgen.h>
@@ -1231,6 +1232,46 @@ static void test_fbfile(void)
 static int quick_screen(void *arg) { return *(int *)arg; }
 
 /* Every framebuffer session leaves a start and an end line, with the reason. */
+/* An install that leaves a process behind (sudo's monitor, apt's
+ * dpkg-preconfigure): the helper collects it, so none reaches the
+ * launcher (this test process adopts orphans the same way). */
+static void test_install_leftovers(void)
+{
+    current = "install leftovers collected";
+    char pidf[ZL_PATH], logp[ZL_PATH], script[ZL_PATH * 2];
+    snprintf(pidf, sizeof pidf, "%s/leftover.pid", sandbox);
+    snprintf(logp, sizeof logp, "%s/leftover.log", sandbox);
+    unlink(pidf);
+    snprintf(script, sizeof script,
+             "sh -c 'echo $$ > %s; sleep 0.4' </dev/null >/dev/null 2>&1 &\n"
+             "while [ ! -s %s ]; do sleep 0.05; done\necho script output; exit 3\n", pidf, pidf);
+    char *argv[] = {"sh", "-c", script, NULL};
+    FILE *lf = fopen(logp, "w");
+    CHECK(lf != NULL);
+    if (!lf) return;
+    fflush(stdout);
+    int saved = dup(1), nul = open("/dev/null", O_WRONLY);
+    dup2(nul, 1);
+    int rc = install_exec(argv, lf);
+    fflush(stdout);
+    dup2(saved, 1);
+    close(saved);
+    close(nul);
+    fclose(lf);
+    CHECK(rc == 3);
+    char *log = read_file(logp, NULL);
+    CONTAINS(log ? log : "", "script output");
+    free(log);
+    char *ps = read_file(pidf, NULL);
+    long left = 0;
+    CHECK(ps && str_to_int(ps, &left) == 0 && left > 0);
+    free(ps);
+    /* collected before install_exec returned, not left running */
+    CHECK(left > 0 && kill((pid_t)left, 0) < 0 && errno == ESRCH);
+    usleep(600 * 1000);
+    CHECK(zombie_children() == 0);
+}
+
 static void test_fbterm_log(void)
 {
     current = "framebuffer start/end log";
@@ -1957,6 +1998,7 @@ int main(int argc, char **argv)
     test_pick();
     test_fbfile();
     test_fbterm_log();
+    test_install_leftovers();
     test_service(self);
     test_borrow(self);
     test_rig();

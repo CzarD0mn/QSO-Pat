@@ -5,6 +5,7 @@
 #define ZL_INSTALLER_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 typedef struct {
     const char *key, *title, *script, *binary, *note;
@@ -35,6 +36,9 @@ int version_cmp(const char *a, const char *b);
 /* Run the scripts for keys ("all" or component keys), attached to the
  * terminal. Returns the exit status. */
 int install_run(const char *const keys[], int nkeys);
+/* Runs argv (output to the screen and, if lf, to lf too) under a helper
+ * that collects every process it leaves behind; returns its exit status. */
+int install_exec(char *const argv[], FILE *lf);
 /* logs/install-<what>.log: the output of the last `install <what>` run. */
 void install_log_path(const char *what, char *out, size_t n);
 
