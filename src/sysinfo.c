@@ -76,10 +76,12 @@ char *tool_version(const char *name)
     char *path = which(name);
     if (!path) return NULL;
     const char *arg = "--version", *re = "([0-9]+(\\.[0-9]+)+)";
+    int group = 1; /* the regex group holding the version */
     if (!strcmp(name, "pat")) arg = "version";
     else if (!strcmp(name, "ardopcf")) arg = "-h", re = "Version ([0-9.]+)";
     else if (!strcmp(name, "mercury")) arg = "-V", re = "Version ([0-9.]+)";
-    else if (!strcmp(name, "direwolf")) arg = "-u", re = "version ([0-9.A-Za-z-]+)";
+    /* "Dire Wolf version 1.7", "Dire Wolf Release 1.8.2, November 2025" */
+    else if (!strcmp(name, "direwolf")) arg = "-u", re = "(version|release) ([0-9][0-9.A-Za-z-]*)", group = 2;
     else if (!strcmp(name, "rigctld")) re = "Hamlib ([0-9.~A-Za-z-]+)";
     char *argv[] = {path, (char *)arg, NULL};
     char *text = NULL;
@@ -88,10 +90,10 @@ char *tool_version(const char *name)
     regex_t rx;
     char *out = xstrdup("installed");
     if (text && regcomp(&rx, re, REG_EXTENDED | REG_ICASE) == 0) {
-        regmatch_t m[2];
-        if (regexec(&rx, text, 2, m, 0) == 0) {
+        regmatch_t m[3];
+        if (regexec(&rx, text, 3, m, 0) == 0 && m[group].rm_so >= 0) {
             free(out);
-            out = xstrndup(text + m[1].rm_so, (size_t)(m[1].rm_eo - m[1].rm_so));
+            out = xstrndup(text + m[group].rm_so, (size_t)(m[group].rm_eo - m[group].rm_so));
         }
         regfree(&rx);
     }

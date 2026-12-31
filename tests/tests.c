@@ -1272,6 +1272,37 @@ static void test_install_leftovers(void)
     CHECK(zombie_children() == 0);
 }
 
+/* Version lines differ between releases: Dire Wolf 1.7 says "version",
+ * 1.8 says "Release". */
+static void test_tool_versions(void)
+{
+    current = "tool versions";
+    char dir[ZL_PATH], dw[ZL_PATH];
+    path_join(dir, sizeof dir, sandbox, "vbin");
+    mkdirs(dir, 0755);
+    path_join(dw, sizeof dw, dir, "direwolf");
+    char *old = xstrdup(getenv("PATH") ? getenv("PATH") : "/usr/bin:/bin");
+    char *path = xasprintf("%s:%s", dir, old);
+    setenv("PATH", path, 1);
+    free(path);
+    const char *outs[][2] = {
+        {"Dire Wolf version 1.7\nIncludes optional support for:  gpsd hamlib cm108-ptt\n", "1.7"},
+        {"Dire Wolf Release 1.8.2, November 2025\nIncludes optional support for:  cm108-ptt\n", "1.8.2"},
+        {"Dire Wolf DEVELOPMENT version 1.8 A (Jan 1 2026)\n", "1.8"},
+    };
+    for (size_t i = 0; i < sizeof outs / sizeof *outs; i++) {
+        char *sh = xasprintf("#!/bin/sh\nprintf '%%s' '%s'\n", outs[i][0]);
+        write_file(dw, sh, strlen(sh), 0755);
+        free(sh);
+        char *v = tool_version("direwolf");
+        CHECK_STR(v ? v : "(null)", outs[i][1]);
+        free(v);
+    }
+    setenv("PATH", old, 1);
+    free(old);
+    unlink(dw);
+}
+
 static void test_fbterm_log(void)
 {
     current = "framebuffer start/end log";
@@ -2008,6 +2039,7 @@ int main(int argc, char **argv)
     test_fbfile();
     test_fbterm_log();
     test_install_leftovers();
+    test_tool_versions();
     test_service(self);
     test_borrow(self);
     test_rig();
