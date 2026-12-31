@@ -153,6 +153,49 @@ char *direwolf_conf(const config_t *c)
     return sb_steal(&b);
 }
 
+int direwolf_has_hamlib(const char *bin)
+{
+    char *argv[] = {(char *)bin, "-u", NULL}, *text = NULL;
+    run_capture(argv, NULL, &text, 5000);
+    /* "Includes optional support for:  gpsd hamlib cm108-ptt" */
+    const char *l = text ? strstr(text, "optional support for:") : NULL;
+    int r = -1;
+    if (l) {
+        const char *end = strchr(l, '\n');
+        char line[256];
+        snprintf(line, sizeof line, "%.*s", (int)(end ? end - l : (long)strlen(l)), l);
+        r = strstr(line, "hamlib") != NULL;
+    }
+    free(text);
+    return r;
+}
+
+char *direwolf_choose(const config_t *c, const strv *cands, char *note, size_t nn, char *msg, size_t n)
+{
+    if (note && nn) *note = 0;
+    if (!cands->n) {
+        snprintf(msg, n, "direwolf is not installed (see Setup)");
+        return NULL;
+    }
+    if (!ptt_is(c, "rigctld")) return xstrdup(cands->v[0]);
+    for (int i = 0; i < cands->n; i++) {
+        if (direwolf_has_hamlib(cands->v[i]) == 0) continue;
+        if (i > 0 && note && nn) {
+            int k = 0;
+            for (int j = 0; j < i; j++)
+                k += snprintf(note + k, k < (int)nn ? nn - (size_t)k : 0, "%s%s", j ? ", " : "", cands->v[j]);
+            snprintf(note + (k < (int)nn ? k : (int)nn - 1), k < (int)nn ? nn - (size_t)k : 1,
+                     " can't key the radio through rigctld (built without Hamlib): using %s", cands->v[i]);
+        }
+        return xstrdup(cands->v[i]);
+    }
+    snprintf(msg, n,
+             "Dire Wolf (%s) was built without Hamlib, so it can't key the radio through rigctld. Install Debian's "
+             "(Setup & install: AX.25), rebuild it with libhamlib-dev, or pick another PTT method.",
+             cands->v[0]);
+    return NULL;
+}
+
 static void direwolf_argv(const config_t *c, const char *bin, strv *a)
 {
     char conf[ZL_PATH];
@@ -655,7 +698,19 @@ int svc_start(config_t *c, int svc, char *msg, size_t n)
 static int svc_spawn(config_t *c, int svc, char *msg, size_t n)
 {
     const svc_spec_t *sp = &SERVICES[svc];
-    char *bin = which(sp->binary);
+    char *bin = NULL, note[512] = "";
+    if (svc == SVC_AX25) { /* one that can key the radio, if there is one */
+        strv cands;
+        sv_init(&cands);
+        which_all(sp->binary, &cands);
+        int found = cands.n;
+        if (!svc_pid(svc)) bin = direwolf_choose(c, &cands, note, sizeof note, msg, n);
+        else if (found) bin = xstrdup(cands.v[0]);
+        sv_free(&cands);
+        if (!bin && found) return -1; /* msg says why */
+    } else {
+        bin = which(sp->binary);
+    }
     if (!bin) {
         snprintf(msg, n, "%s is not installed (see Setup)", sp->binary);
         return -1;
@@ -692,6 +747,7 @@ static int svc_spawn(config_t *c, int svc, char *msg, size_t n)
     }
     paths_ensure();
     write_generated_configs(c);
+    if (*note) svc_log(svc, "%s", note);
     char levels[256] = "";
     if (svc < SVC_AUDIO_COUNT && (cfg_level(c, 1) != LEVEL_UNSET || cfg_level(c, 0) != LEVEL_UNSET))
         mixer_apply(c, levels, sizeof levels); /* a failure is only noted: the modem still runs */
@@ -802,6 +858,19 @@ void svc_stop_all(void)
  * CAT port and, when it is automatic, on the radio's other serial
  * interfaces. Whichever answers is saved, so a QMX moved to the TS-480
  * backend on Hamlib 4.5 moves back to the QMX one after a Hamlib update. */
+int rig_release_ptt(const config_t *c, int *was_on)
+{
+    if (was_on) *was_on = 0;
+    if (!cfg_bool(c, "rig.enabled") || !svc_pid(SVC_RIG)) return -1;
+    int had = rig_connected();
+    if (!had && rig_open((int)cfg_int(c, "rig.port", 4532), 1000)) return -1;
+    int on = rig_ptt_get() == 1, rc = rig_ptt_off();
+    if (!had) rig_close();
+    if (on) svc_log(SVC_RIG, "Pat ended with the radio keyed: %s", rc == 0 ? "PTT off sent" : "could not send PTT off");
+    if (was_on) *was_on = on;
+    return rc ? -1 : 0;
+}
+
 static int rig_start(config_t *c, char *msg, size_t n)
 {
     if (svc_pid(SVC_RIG)) {

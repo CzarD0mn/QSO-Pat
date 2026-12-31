@@ -1303,6 +1303,85 @@ static void test_tool_versions(void)
     unlink(dw);
 }
 
+/* Dire Wolf keys the radio through rigctld only if built with Hamlib: with
+ * rigctld PTT, ZeroLink starts one that was (a uConsole had a 1.8.2 source
+ * build without it ahead of Debian's 1.7 on PATH), or says why it can't. */
+static void test_direwolf_choice(void)
+{
+    current = "Dire Wolf with Hamlib";
+    char dir[ZL_PATH], a[ZL_PATH], b[ZL_PATH], u[ZL_PATH];
+    path_join(dir, sizeof dir, sandbox, "dwbin");
+    mkdirs(dir, 0755);
+    path_join(a, sizeof a, dir, "dw-nohamlib");
+    path_join(b, sizeof b, dir, "dw-hamlib");
+    path_join(u, sizeof u, dir, "dw-old");
+    const char *sa = "#!/bin/sh\necho 'Dire Wolf Release 1.8.2, November 2025'\n"
+                     "echo 'Includes optional support for:  cm108-ptt libgpiod-2.2.1 dns-sd'\n";
+    const char *sb = "#!/bin/sh\necho 'Dire Wolf version 1.7'\necho 'Includes optional support for:  gpsd hamlib cm108-ptt'\n";
+    const char *su = "#!/bin/sh\necho 'Dire Wolf version 1.4'\n";
+    write_file(a, sa, strlen(sa), 0755);
+    write_file(b, sb, strlen(sb), 0755);
+    write_file(u, su, strlen(su), 0755);
+    CHECK(direwolf_has_hamlib(a) == 0);
+    CHECK(direwolf_has_hamlib(b) == 1);
+    CHECK(direwolf_has_hamlib(u) == -1);
+
+    config_t c;
+    test_cfg(&c, "rigctld");
+    strv cands;
+    sv_init(&cands);
+    char note[512], msg[512];
+    sv_push(&cands, a);
+    sv_push(&cands, b);
+    char *got = direwolf_choose(&c, &cands, note, sizeof note, msg, sizeof msg);
+    CHECK_STR(got ? got : "(null)", b);
+    CONTAINS(note, a);
+    CONTAINS(note, "built without Hamlib");
+    free(got);
+    sv_free(&cands);
+
+    sv_init(&cands);
+    sv_push(&cands, a);
+    *msg = 0;
+    got = direwolf_choose(&c, &cands, note, sizeof note, msg, sizeof msg);
+    CHECK(got == NULL);
+    CONTAINS(msg, "built without Hamlib, so it can't key the radio through rigctld");
+    free(got);
+    sv_free(&cands);
+
+    sv_init(&cands); /* can't tell: start it, as before */
+    sv_push(&cands, u);
+    got = direwolf_choose(&c, &cands, note, sizeof note, msg, sizeof msg);
+    CHECK_STR(got ? got : "(null)", u);
+    CHECK(*note == 0);
+    free(got);
+    sv_free(&cands);
+    cfg_free(&c);
+
+    test_cfg(&c, "vox"); /* Hamlib doesn't matter: the first one */
+    sv_init(&cands);
+    sv_push(&cands, a);
+    sv_push(&cands, b);
+    got = direwolf_choose(&c, &cands, note, sizeof note, msg, sizeof msg);
+    CHECK_STR(got ? got : "(null)", a);
+    free(got);
+    sv_free(&cands);
+    cfg_free(&c);
+
+    /* which_all: each file once, in PATH order */
+    char *old = xstrdup(getenv("PATH") ? getenv("PATH") : "/usr/bin:/bin");
+    char *path = xasprintf("%s:%s:%s", dir, dir, old);
+    setenv("PATH", path, 1);
+    free(path);
+    strv all;
+    sv_init(&all);
+    CHECK(which_all("dw-hamlib", &all) == 1);
+    CHECK(all.n == 1 && !strcmp(all.v[0], b));
+    sv_free(&all);
+    setenv("PATH", old, 1);
+    free(old);
+}
+
 static void test_fbterm_log(void)
 {
     current = "framebuffer start/end log";
@@ -1553,6 +1632,21 @@ static void test_unkey(void)
     CHECK(strstr(log, "[zerolink] ardopcf: PTT was on again 0.5 s after it ended (a late PTT on): PTT off sent again\n"));
     CHECK(strstr(log, "[zerolink] ardopcf: PTT was on again 1.5 s after it ended (a late PTT on): PTT off sent again\n"));
     free(log);
+
+    /* a Connect's Pat ended (it may have keyed the radio for ARDOP) */
+    unlink(rlog);
+    int on = 0;
+    CHECK(rig_release_ptt(&c, &on) == 0);
+    CHECK(on == 1);
+    char *rl = read_file(rlog, NULL);
+    CHECK(rl && strstr(rl, "T 0\n"));
+    free(rl);
+    log = svc_tail(SVC_RIG, 5);
+    CONTAINS(log, "Pat ended with the radio keyed: PTT off sent");
+    free(log);
+    cfg_set_bool(&c, "rig.enabled", 0);
+    CHECK(rig_release_ptt(&c, &on) == -1 && on == 0); /* no rig control: nothing to do */
+    cfg_set_bool(&c, "rig.enabled", 1);
     CHECK(svc_pid(SVC_ARDOP) == 0);
 
     /* a normal stop unkeys too, before rigctld is stopped */
@@ -2063,6 +2157,7 @@ int main(int argc, char **argv)
     test_fbterm_log();
     test_install_leftovers();
     test_tool_versions();
+    test_direwolf_choice();
     test_service(self);
     test_borrow(self);
     test_rig();

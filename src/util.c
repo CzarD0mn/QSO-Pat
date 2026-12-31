@@ -448,6 +448,33 @@ char *which(const char *name)
     return NULL;
 }
 
+int which_all(const char *name, strv *out)
+{
+    char buf[ZL_PATH];
+    int n = 0;
+    const char *path = getenv("PATH");
+    char *dirs = xasprintf("%s:/usr/local/bin:/usr/bin", path ? path : "");
+    char *save = NULL;
+    strv real;
+    sv_init(&real);
+    for (char *dir = strtok_r(dirs, ":", &save); dir; dir = strtok_r(NULL, ":", &save)) {
+        path_join(buf, sizeof buf, *dir ? dir : ".", name);
+        if (!is_exec(buf)) continue;
+        char *r = realpath(buf, NULL); /* /bin -> /usr/bin: the same file */
+        int seen = 0;
+        for (int i = 0; r && i < real.n; i++) seen |= !strcmp(real.v[i], r);
+        if (!seen) {
+            sv_push(&real, r ? r : buf);
+            sv_push(out, buf);
+            n++;
+        }
+        free(r);
+    }
+    sv_free(&real);
+    free(dirs);
+    return n;
+}
+
 /* ---- processes ----------------------------------------------------- */
 
 int run_capture(char *const argv[], const char *input, char **out, int timeout_ms)

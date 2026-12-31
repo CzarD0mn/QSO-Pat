@@ -193,9 +193,16 @@ Whoever keyed the radio may not be there to unkey it: Pat keys it for ARDOP
 and did not release PTT when ardopcf was killed mid-transmission. Pat can
 also pass on a PTT on that ardopcf sent just before it died, after ZeroLink's
 PTT off, so when a modem ends without ZeroLink stopping it, PTT off goes
-again 0.5 s and 1.5 s later (the log says if PTT was found on). Other PTT
+again 0.5 s and 1.5 s later (the log says if PTT was found on). When a
+Connect's Pat ends, however it ends, ZeroLink sends PTT off too: a Pat that
+dies mid-transmission can't unkey the radio it keyed for ARDOP. Other PTT
 methods (serial RTS/DTR, CM108, GPIO) are held by the modem itself and are
 not covered.
+
+**Dire Wolf needs Hamlib to key the radio through rigctld.** With PTT set to
+rigctld, ZeroLink starts a Dire Wolf built with Hamlib (Debian's is). A
+source build without it is skipped, and the AX.25 log says so; if it is the
+only one, AX.25 won't start, and the system check says why.
 
 ## Radio profiles
 

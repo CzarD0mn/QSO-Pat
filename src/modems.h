@@ -76,5 +76,16 @@ int rig_prepare_data_mode(const config_t *c, char *out, size_t n);
 int rig_tune(config_t *c, const char *khz, int hf, long long *was_hz, char *out, size_t n);
 /* Start rigctld if needed and describe what the radio says: VFO, mode. */
 int rig_report(config_t *c, char *out, size_t n);
+/* PTT off through our rigctld, if it runs: a Connect's Pat has ended, and
+ * with ARDOP it may have been the one keying the radio. *was_on says if the
+ * radio was keyed (noted in rigctld's log). 0 if sent, -1 if not. */
+int rig_release_ptt(const config_t *c, int *was_on);
+/* Dire Wolf keys the radio through rigctld (PTT RIG) only if it was built
+ * with Hamlib: 1 yes, 0 no, -1 can't tell (no "optional support" line). */
+int direwolf_has_hamlib(const char *bin);
+/* The Dire Wolf to start, from cands (which_all order): the first one, or
+ * with rigctld PTT the first built with Hamlib. NULL if none can key the
+ * radio, with why in msg. note says which was skipped, if any. */
+char *direwolf_choose(const config_t *c, const strv *cands, char *note, size_t nn, char *msg, size_t n);
 
 #endif

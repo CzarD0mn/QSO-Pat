@@ -66,6 +66,9 @@ int is_file(const char *path);
 int is_dir(const char *path);
 int is_exec(const char *path);
 char *which(const char *name); /* malloc'd path or NULL */
+/* Every executable called name, in which()'s order (PATH, then
+ * /usr/local/bin and /usr/bin), each file once. Returns how many. */
+int which_all(const char *name, strv *out);
 void path_join(char *out, size_t n, const char *a, const char *b);
 
 /* Run argv, capture stdout+stderr (up to a limit), stdin from `input`

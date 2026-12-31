@@ -65,6 +65,17 @@ char *doctor_report(const config_t *c)
     else if (hc == 1) sb_printf(&b, "  Hamlib has the QMX and X6200 models (" HAMLIB_LATEST " is newer)\n");
     else if (hc == 0)
         sb_printf(&b, "  ! Hamlib %s: zerolink install hamlib-latest (Setup) gets " HAMLIB_LATEST "\n", hv);
+    if (!strcmp(cfg_str(c, "ptt.method", ""), "rigctld")) { /* can Dire Wolf key the radio? */
+        strv dw;
+        sv_init(&dw);
+        which_all("direwolf", &dw);
+        char note[512] = "", why[512] = "";
+        char *use = dw.n ? direwolf_choose(c, &dw, note, sizeof note, why, sizeof why) : NULL;
+        if (dw.n && !use) sb_printf(&b, "  ! %s\n", why);
+        else if (*note) sb_printf(&b, "  Dire Wolf: %s\n", note);
+        free(use);
+        sv_free(&dw);
+    }
     /* Every kind of sound device, whatever the scan setting. */
     dev_opt_t o[DEV_MAX];
     unsigned all = SCAN_USB | SCAN_BUILTIN | SCAN_HDMI;

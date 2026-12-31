@@ -333,6 +333,7 @@ typedef struct {
     listen_t l;
     int listening, listened, stopped, busy_seen;
     long long was_hz; /* tune the radio back here afterwards, 0 = no */
+    int released;     /* PTT off sent after Pat ended */
 } session_t;
 
 #define HINT_SESSION "x:abort i:input esc:back"
@@ -374,6 +375,20 @@ static void session_stop_listening(session_t *x)
     x->listening = 0;
     x->s.hint = HINT_SESSION;
     x->s.tick_ms = 500;
+}
+
+/* Pat has ended. With ARDOP it keys the radio for the modem (ptt_ctrl): if
+ * it died mid-transmission nobody else would unkey it, so PTT off goes now
+ * (harmless when the radio isn't keyed). */
+static void session_release_ptt(session_t *x)
+{
+    if (x->released || !x->have_proc) return;
+    x->released = 1;
+    int on = 0;
+    if (rig_release_ptt(&ZL.cfg, &on) == 0 && on) {
+        sv_push(&x->pre, "Pat ended with the radio keyed: ZeroLink sent PTT off.");
+        ui_notify("Pat ended with the radio keyed: PTT off sent");
+    }
 }
 
 static void session_retune(session_t *x)
@@ -515,6 +530,7 @@ static void session_tick(screen_t *s)
     proc_read(&x->proc);
     x->s.watch_fd = x->proc.out_fd;
     if (!proc_running(&x->proc)) {
+        session_release_ptt(x);
         session_retune(x);
         x->s.tick_ms = 0;
         return;
@@ -651,6 +667,7 @@ static int session_key(screen_t *s, int k)
             ui_redraw();
             for (int i = 0; i < 30 && proc_running(&x->proc); i++) usleep(100000);
             proc_kill(&x->proc); /* no-op if it already exited */
+            session_release_ptt(x);
         }
         session_stop_listening(x);
         session_retune(x);
@@ -665,7 +682,10 @@ static void session_destroy(screen_t *s)
 {
     session_t *x = (session_t *)s;
     session_stop_listening(x);
-    if (x->have_proc) proc_free(&x->proc);
+    if (x->have_proc) {
+        proc_free(&x->proc); /* stops pat if it still runs */
+        session_release_ptt(x);
+    }
     sv_free(&x->pre);
     pager_free(&x->p);
     pager_free(&x->modem_log);
