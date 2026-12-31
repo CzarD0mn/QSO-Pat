@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "forms.h"
 #include "util.h"
 
 char *make_b2f(const char *mid, const char *from, const char *to, const char *subject,
@@ -94,13 +95,21 @@ const char *demo_setup(void)
     char tmpl[] = "/tmp/qso-pat-demo-XXXXXX";
     if (!mkdtemp(tmpl)) return NULL;
     scopy(root, sizeof root, tmpl);
-    char buf[ZL_PATH];
+    char buf[ZL_PATH], forms[ZL_PATH];
+    forms_dir(forms, sizeof forms); /* the real one, before XDG_DATA_HOME moves */
     snprintf(buf, sizeof buf, "%s/config", root);
     setenv("XDG_CONFIG_HOME", buf, 1);
     snprintf(buf, sizeof buf, "%s/state", root);
     setenv("XDG_STATE_HOME", buf, 1);
     snprintf(buf, sizeof buf, "%s/data", root);
     setenv("XDG_DATA_HOME", buf, 1);
+    if (is_dir(forms)) { /* Pat's downloaded Winlink forms, read only */
+        snprintf(buf, sizeof buf, "%s/data/pat", root);
+        mkdirs(buf, 0755);
+        snprintf(buf, sizeof buf, "%s/data/pat/Standard_Forms", root);
+        if (symlink(forms, buf)) { /* no forms in the demo, then */
+        }
+    }
     for (size_t i = 0; i < sizeof SAMPLES / sizeof SAMPLES[0]; i++) {
         snprintf(buf, sizeof buf, "%s/data/pat/mailbox/K1ABC/%s", root, SAMPLES[i].folder);
         mkdirs(buf, 0755);

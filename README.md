@@ -37,6 +37,19 @@ helper scripts that install Pat and each modem on the device (see
   forward, archive, delete, and save attachments.
 - **Compose**: a message editor sized for the small screen. Messages go to
   Pat's outbox with `pat compose`.
+- **Forms & requests** (a test feature): fill in any of Winlink's standard
+  forms (ICS 201-309, ICS-213 and 213RR, FEMA Mission Assignment and Resource
+  Request, Radiogram, ARC, HICS, state and Canadian forms: 155 in all), field
+  by field on QSO-Pat's own screens, then post it to the outbox. Pat
+  downloads the forms (**Download the forms**, needs internet). The message
+  is the one Pat's web page makes, with the XML attachment Winlink Express
+  shows the form from. Forms whose message a web browser's script writes
+  (the Radiogram, USGS "Did you feel it?") show all their fields instead.
+  **Requests** post Winlink catalog requests to the outbox: weather by area,
+  radar, the 3-day propagation and WWV reports, gateway lists, nearby and
+  mobile stations, a station's position, and saildocs news and GRIB weather
+  files around your grid square. The reply comes in on a later connect.
+  Request codes come from KM4ACK's Pat Menu.
 - **Connect**: choose ARDOP, Mercury, AX.25 or Telnet, then pick a gateway
   from `pat rmslist` (sorted by distance when your grid square is set) or
   from saved favorites. QSO-Pat starts the right modem, runs `pat connect`
@@ -525,6 +538,7 @@ sudo apt install build-essential pkg-config libncurses-dev libcjson-dev \
 make                 # build/qso-pat
 make demo            # try the UI with sample mail
 make check           # build + unit tests + shellcheck
+make compile_commands.json   # for clangd; again after adding a source file
 ```
 
 Resize the terminal to 40×10, 53×14 or 80×20+ to see each layout.
@@ -573,7 +587,7 @@ scripts/            install helpers (bash, run as root) + pinned versions
 share/applaunch/    CardputerZero launcher entry and icons
 packaging/          gated .deb build, store checks, Debian control files, store screenshots
 app-builder.json    CardputerZero AppStore listing (czdev publish)
-tools/              icon and screenshot generators
+tools/              icon, screenshot and compile_commands.json generators
 tests/tests.c       unit tests, with real Pat 1.1.0 fixtures in tests/fixtures/
 docs/               hardware and interoperability notes
 ```

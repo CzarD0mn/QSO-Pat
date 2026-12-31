@@ -32,6 +32,7 @@ screen_t *logview_new(int svc);
 screen_t *folder_new(const char *folder);
 screen_t *message_new(const char *path, const char *folder);
 screen_t *compose_new(const char *to, const char *subject, const char *body);
+screen_t *forms_new(void); /* Forms & requests */
 screen_t *connect_new(void);
 screen_t *session_new(const char *url, int service, int send_only);
 screen_t *modems_new(void);

@@ -186,9 +186,9 @@ typedef struct {
     msglist_t recent; /* large layout: inbox preview */
 } home_t;
 
-enum { H_INBOX, H_OUTBOX, H_COMPOSE, H_CONNECT, H_MODEMS, H_FOLDERS, H_SETTINGS, H_SETUP, H_QUIT, H_COUNT };
+enum { H_INBOX, H_OUTBOX, H_COMPOSE, H_FORMS, H_CONNECT, H_MODEMS, H_FOLDERS, H_SETTINGS, H_SETUP, H_QUIT, H_COUNT };
 static const char *const HOME_LABELS[H_COUNT] = {
-    "Inbox", "Outbox", "Compose", "Connect (send/receive)", "Modems",
+    "Inbox", "Outbox", "Compose", "Forms & requests", "Connect (send/receive)", "Modems",
     "Sent & archive", "Settings", "Setup & install", "Quit",
 };
 
@@ -248,6 +248,7 @@ static void home_open(home_t *hm, int i)
     case H_INBOX: ui_push(folder_new("in")); break;
     case H_OUTBOX: ui_push(folder_new("out")); break;
     case H_COMPOSE: ui_push(compose_new("", "", "")); break;
+    case H_FORMS: ui_push(forms_new()); break;
     case H_CONNECT: ui_push(connect_new()); break;
     case H_MODEMS: ui_push(modems_new()); break;
     case H_FOLDERS: {

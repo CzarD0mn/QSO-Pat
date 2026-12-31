@@ -33,8 +33,8 @@ LDLIBS   += $(shell $(PKG) --libs ncursesw libcjson vterm zlib) -lm
 endif
 
 BUILD    := build
-CORE     := util paths config mailbox modems pat proc sysinfo installer demo fbdev kbd font fbterm devices radios rigctl report mixer desktop busy listen about
-UI       := ui app screens_mail screens_radio screens_setup screens_audio
+CORE     := util paths config mailbox modems pat proc sysinfo installer demo fbdev kbd font fbterm devices radios rigctl report mixer desktop busy listen about forms
+UI       := ui app screens_mail screens_radio screens_setup screens_audio screens_forms
 CORE_OBJ := $(CORE:%=$(BUILD)/%.o)
 UI_OBJ   := $(UI:%=$(BUILD)/%.o)
 

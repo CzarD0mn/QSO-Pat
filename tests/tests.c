@@ -40,6 +40,7 @@
 #include "../src/modems.h"
 #include "../src/pat.h"
 #include "../src/report.h"
+#include "../src/forms.h"
 #include "../src/paths.h"
 #include "../src/sysinfo.h"
 #include "../src/util.h"
@@ -1466,6 +1467,192 @@ static void test_direwolf_choice(void)
     free(old);
 }
 
+/* Winlink forms: a made-up template in the standard forms' format
+ * (tests/fixtures/forms), filled and built as Pat would. QSO-Pat's ICS-213,
+ * FEMA, ICS-205, 213RR and GPS position messages matched Pat's own byte
+ * for byte when checked against Pat 1.1.0 and forms 1.1.23.0. */
+static void test_forms(void)
+{
+    current = "Winlink forms";
+    char root[ZL_PATH], p[ZL_PATH], err[256];
+    scopy(root, sizeof root, "fixtures/forms"); /* tests run in tests/ */
+    strv dirs, forms;
+    sv_init(&dirs);
+    sv_init(&forms);
+    CHECK(forms_list(root, &dirs, &forms) == 1);
+    CHECK(dirs.n == 1 && !strcmp(dirs.v[0], "Test Forms") && forms.n == 0); /* no Changelog.txt */
+    sv_clear(&dirs);
+    snprintf(p, sizeof p, "%s/Test Forms", root);
+    forms_list(p, &dirs, &forms);
+    CHECK(forms.n == 3 && !strcmp(forms.v[0], "READ ME.txt") && !strcmp(forms.v[2], "Test 213.txt"));
+    sv_clear(&forms);
+    CHECK(forms_search(root, "213", &forms) == 1);
+    CHECK(forms.n == 1 && !strcmp(forms.v[0], "Test Forms/Test 213.txt"));
+    sv_free(&dirs);
+    sv_free(&forms);
+
+    snprintf(p, sizeof p, "%s/Test Forms/READ ME.txt", root);
+    wform_t f;
+    CHECK(wform_load(p, root, &f, err, sizeof err) == -1);
+    CONTAINS(err, "not a form template");
+
+    snprintf(p, sizeof p, "%s/Test Forms/Test 213.txt", root);
+    CHECK(wform_load(p, root, &f, err, sizeof err) == 0);
+    CHECK_STR(f.title, "Test 213");
+    CHECK(f.seqinc == 1 && !f.scripted);
+    CHECK(f.display_form && ends_with(f.display_form, "/Test213_Viewer.html"));
+    CHECK(f.reply_template && ends_with(f.reply_template, "/Test213_Reply.0"));
+    static const char *const order[] = {"isexercise", "inc_name", "priority", "subjectline", "mdate", "mtime",
+                                        "ch1", "ch2", "message", "themsgsender", "desc-note", "to_call",
+                                        "origin", "attached_text", "attached_file"};
+    CHECK(f.n == 15);
+    for (int i = 0; i < f.n && i < 15; i++) CHECK_STR(f.f[i].name, order[i]);
+    CHECK(wform_visible(&f) == 11); /* not the sender or the three Def: values */
+    ffield_t *x = wform_field(&f, "INC_NAME");
+    CHECK(x && !strcmp(x->label, "1. Incident Name") && !*x->value); /* not the onkeyup's "value" */
+    x = wform_field(&f, "priority");
+    CHECK(x && x->options.n == 3 && !strcmp(x->value, "ROUTINE") && !strcmp(x->options.v[2], "IMMEDIATE"));
+    CHECK_STR(wform_field(&f, "mtime")->label, "Time");
+    CHECK_STR(wform_field(&f, "ch1")->label, "Channel one"); /* <label for> */
+    CHECK_STR(wform_field(&f, "ch2")->label, "Channel two"); /* title */
+    CHECK_STR(wform_field(&f, "to_call")->label, "To call");  /* from its name */
+    CHECK_STR(wform_field(&f, "desc-note")->label, "Tag");
+    x = wform_field(&f, "message");
+    CHECK(x && x->multiline && !x->hidden);
+    x = wform_field(&f, "isexercise");
+    CHECK(x && !x->hidden && x->options.n == 2 && !strcmp(x->options.v[1], "** THIS IS AN EXERCISE **"));
+    CHECK(wform_field(&f, "themsgsender")->hidden);
+
+    setenv("TZ", "UTC", 1);
+    tzset();
+    time_t when = 1767225600; /* 2026-01-01 00:00:00 UTC */
+    wform_prefill(&f, when);
+    CHECK_STR(wform_field(&f, "mdate")->value, "2026-01-01");
+    CHECK_STR(wform_field(&f, "mtime")->value, "00:00");
+    static const char *const set[][2] = {{"to_call", "W1AW"}, {"subjectline", "Road closed"}, {"inc_name", "STORM"},
+                                         {"ch1", "146.520"}, {"message", "Line one\nLine two"},
+                                         {"isexercise", "** THIS IS AN EXERCISE **"}, {"desc-note", "n1"}};
+    for (size_t i = 0; i < sizeof set / sizeof *set; i++) {
+        x = wform_field(&f, set[i][0]);
+        free(x->value);
+        x->value = xstrdup(set[i][1]);
+    }
+    wform_ctx_t c = {"K1ABC", "QSO-Pat 9.9", "1.0.0", "FN42", when, 7};
+    wform_msg_t m;
+    wform_build(&f, &c, &m);
+    CHECK_STR(m.to, "W1AW");
+    CHECK_STR(m.subject, "TEST-213: Road closed - 2026-01-01");
+    /* Text on the Msg: line gets no newline after it: Pat does the same */
+    CHECK_STR(m.body, "GENERAL MESSAGE ** THIS IS AN EXERCISE **"
+                      "1. Incident Name: STORM\n"
+                      "2. Priority: ROUTINE\n"
+                      "3. Subject: Road closed\n"
+                      "4. Date: 2026-01-01  Time: 00:00\n"
+                      "| 146.520 |  |\n"
+                      "Message:\n"
+                      "Line one\nLine two\n"
+                      "Sender: K1ABC  Seq: 007  Tag: n1\n"
+                      "Sent by K1ABC with QSO-Pat 9.9\n");
+    CHECK(m.att_names.n == 2);
+    if (m.att_names.n == 2) {
+        CHECK_STR(m.att_names.v[0], "Notes.txt");
+        CHECK_STR(m.att_data.v[0], "Notes line");
+        CHECK_STR(m.att_names.v[1], "RMS_Express_Form_Test213_Viewer.xml");
+        const char *xml = m.att_data.v[1];
+        CHECK(starts_with(xml, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<RMS_Express_Form>\n"
+                               "    <form_parameters>\n"
+                               "        <xml_file_version>1.0</xml_file_version>\n"
+                               "        <rms_express_version>QSO-Pat 9.9</rms_express_version>\n"
+                               "        <submission_datetime>20260101000000</submission_datetime>\n"
+                               "        <senders_callsign>K1ABC</senders_callsign>\n"
+                               "        <grid_square>FN42</grid_square>\n"
+                               "        <display_form>Test213_Viewer.html</display_form>\n"
+                               "        <reply_template>Test213_Reply.0</reply_template>\n"
+                               "    </form_parameters>\n    <variables>\n"
+                               "        <ch1>146.520</ch1>\n        <ch2></ch2>\n        <desc-note>n1</desc-note>\n"));
+        CONTAINS(xml, "        <message>Line one&#xA;Line two</message>\n");
+        CONTAINS(xml, "        <origin>K1ABC/STORM</origin>\n");
+        CONTAINS(xml, "        <templateversion>1.0.0</templateversion>\n");
+        CONTAINS(xml, "        <themsgsender>K1ABC</themsgsender>\n");
+        CONTAINS(xml, "        <txtstr></txtstr>\n    </variables>\n</RMS_Express_Form>");
+        CHECK(!strstr(xml, "attached_"));
+        CHECK(strstr(xml, "<inc_name>") < strstr(xml, "<isexercise>")); /* sorted by name */
+    }
+    wform_msg_free(&m);
+    wform_free(&f);
+
+    /* the form's script writes the message: its fields are asked instead */
+    snprintf(p, sizeof p, "%s/Test Forms/Scripted.txt", root);
+    CHECK(wform_load(p, root, &f, err, sizeof err) == 0);
+    CHECK(f.scripted && wform_visible(&f) == 3 && !f.display_form);
+    wform_free(&f);
+
+    /* Pat's version file and sequence number */
+    char fd[ZL_PATH], vf[ZL_PATH], v[32];
+    forms_dir(fd, sizeof fd);
+    CHECK(starts_with(fd, getenv("XDG_DATA_HOME")) && ends_with(fd, "/pat/Standard_Forms"));
+    CHECK(!forms_version(v, sizeof v) && !*v);
+    mkdirs(fd, 0755);
+    snprintf(vf, sizeof vf, "%s/Standard_Forms_Version.dat", fd);
+    write_file(vf, "1.1.6\t.0\n", 9, 0644);
+    CHECK(forms_version(v, sizeof v));
+    CHECK_STR(v, "1.1.6.0");
+    CHECK(forms_seq_get() == 0);
+    forms_seq_add(2);
+    forms_seq_add(1);
+    CHECK(forms_seq_get() == 3);
+
+    /* catalog requests */
+    const char *g[16];
+    int ng = catalog_groups(g, 16), weather = 0, prop = 0;
+    CHECK(ng >= 5);
+    for (int i = 0; i < CATALOG_COUNT; i++) {
+        weather += !strcmp(CATALOG[i].group, "Weather");
+        if (!strcmp(CATALOG[i].body, "PROP_3DAY"))
+            prop = !strcmp(CATALOG[i].to, "INQUIRY") && !strcmp(CATALOG[i].subject, "REQUEST");
+    }
+    CHECK(weather >= 70 && prop);
+    double la, lo;
+    CHECK(locator_to_latlon("FN42", &la, &lo) == 0 && la == 42.5 && lo == -71);
+    CHECK(locator_to_latlon("fn42ab", &la, &lo) == 0 && la > 42 && la < 42.1 && lo > -72 && lo < -71.8);
+    CHECK(locator_to_latlon("ZZ99", &la, &lo) == -1 && locator_to_latlon("FN4", &la, &lo) == -1);
+    char *gr = grib_request("FN42", 3, "WIND,PRESS");
+    CHECK_STR(gr ? gr : "(null)", "send gfs:40N,46N,74W,68W|2,2|24,48,72|WIND,PRESS");
+    free(gr);
+    CHECK(grib_request("nope", 3, "WIND") == NULL);
+
+    /* posting with attachments: a stand-in pat records its arguments */
+    char bindir[ZL_PATH], fake[ZL_PATH], log[ZL_PATH];
+    path_join(bindir, sizeof bindir, sandbox, "patbin");
+    mkdirs(bindir, 0755);
+    path_join(fake, sizeof fake, bindir, "pat");
+    path_join(log, sizeof log, sandbox, "pat-args.txt");
+    char *script = xasprintf("#!/bin/sh\nprintf '%%s\\n' \"$@\" > '%s'\ncat > '%s.body'\necho 'Message posted'\n", log, log);
+    write_file(fake, script, strlen(script), 0755);
+    free(script);
+    char *old = xstrdup(getenv("PATH") ? getenv("PATH") : "/usr/bin:/bin");
+    char *path = xasprintf("%s:%s", bindir, old);
+    setenv("PATH", path, 1);
+    free(path);
+    pat_binary_reset();
+    strv to, files;
+    sv_init(&to);
+    sv_init(&files);
+    sv_push(&to, "W1AW");
+    sv_push(&files, "/tmp/RMS_Express_Form_X.xml");
+    char msg[256];
+    CHECK(pat_compose_files(&to, "TEST", "body", NULL, 0, &files, msg, sizeof msg) == 0);
+    CHECK_STR(msg, "Message posted");
+    char *args = read_file(log, NULL);
+    CHECK(args && strstr(args, "compose\n--subject\nTEST\n--attachment\n/tmp/RMS_Express_Form_X.xml\nW1AW\n"));
+    free(args);
+    sv_free(&to);
+    sv_free(&files);
+    setenv("PATH", old, 1);
+    free(old);
+    pat_binary_reset();
+}
+
 static void test_fbterm_log(void)
 {
     current = "framebuffer start/end log";
@@ -2226,6 +2413,7 @@ int main(int argc, char **argv)
     test_profiles();
     test_desktop();
     test_rename_moves();
+    test_forms();
     test_port_listening();
     test_rmslist();
     test_argv();

@@ -1,0 +1,18 @@
+Form:Test213_Initial.html,Test213_Viewer.html
+ReplyTemplate:Test213_Reply.0
+To: <var To_Call>
+Subject:TEST-213: <var Subjectline> - <var Mdate>
+Def: Origin=<Callsign>/<var inc_name>
+Def: attached_text=Notes line
+Def: attached_file=Notes.txt
+SeqInc:
+Msg:GENERAL MESSAGE <var IsExercise>
+1. Incident Name: <var inc_name>
+2. Priority: <var Priority>
+3. Subject: <var Subjectline>
+4. Date: <var Mdate>  Time: <var mtime>
+| <var ch1> | <var ch2> |
+Message:
+<var Message>
+Sender: <var theMsgSender>  Seq: <seqnum>  Tag: <var DESC-NOTE>
+Sent by <MsgSender> with <ProgramVersion>
