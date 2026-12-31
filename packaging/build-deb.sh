@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the ZeroLink .deb, but only after every check has passed.
 #
-#   packaging/build-deb.sh test        test build:        0.2.0~git20261208.1624.d65fc83
-#   packaging/build-deb.sh rc [N]      release candidate: 0.2.0~rcN (default: one past the v0.2.0-rc* tags)
-#   packaging/build-deb.sh release     release:           0.2.0
+#   packaging/build-deb.sh test        test build:        0.5.0~git20261208.1624.d65fc83
+#   packaging/build-deb.sh rc [N]      release candidate: 0.5.0~rcN (default: one past the v0.2.0-rc* tags)
+#   packaging/build-deb.sh release     release:           0.5.0
 #
 #   --out DIR      where the .deb goes (default: dist/)
 #   --offline      skip the store's online policy scripts (test builds only)

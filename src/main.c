@@ -23,7 +23,7 @@
 #include "zl.h"
 
 #ifndef ZL_VERSION
-#define ZL_VERSION "0.2.0"
+#define ZL_VERSION "0.5.0"
 #endif
 
 static void usage(FILE *f)

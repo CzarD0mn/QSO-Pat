@@ -399,8 +399,8 @@ or copying to the device:
 
 ```sh
 make deb                               # test build -> dist/zerolink_<version>_<arch>.deb
-make deb-rc                            # release candidate 0.2.0~rcN
-make deb-release                       # release 0.2.0
+make deb-rc                            # release candidate 0.5.0~rcN
+make deb-release                       # release 0.5.0
 sudo apt install ./dist/zerolink_*.deb
 ```
 

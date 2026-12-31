@@ -1,6 +1,6 @@
 {
   "package_name": "zerolink",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "app_name": "ZeroLink",
   "bin_name": "zerolink",
   "description": "Winlink email over amateur radio: Pat with the ARDOP, Mercury and AX.25 modems",

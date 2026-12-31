@@ -55,9 +55,9 @@ recording what passed.
 
 | Command | Version | For |
 |---|---|---|
-| `make deb` / `packaging/build-deb.sh test` | `0.2.0~git20261208.1624.d65fc83` | trying a change on the device |
-| `make deb-rc` / `packaging/build-deb.sh rc [N]` | `0.2.0~rc1` (next after the `v0.2.0-rc*` tags) | a release candidate |
-| `make deb-release` / `packaging/build-deb.sh release` | `0.2.0` | the release |
+| `make deb` / `packaging/build-deb.sh test` | `0.5.0~git20261208.1624.d65fc83` | trying a change on the device |
+| `make deb-rc` / `packaging/build-deb.sh rc [N]` | `0.5.0~rc1` (next after the `v0.2.0-rc*` tags) | a release candidate |
+| `make deb-release` / `packaging/build-deb.sh release` | `0.5.0` | the release |
 
 Debian orders these test < rc < release, so installing a candidate replaces
 a test build and the release replaces the candidates. The base version is
@@ -109,8 +109,8 @@ Pat's mailbox stay.
 | Event | Result |
 |---|---|
 | push to a branch, pull request | an arm64 test build, as a run artifact |
-| tag `v0.2.0-rc1` | release candidate `0.2.0~rc1`, a GitHub **pre-release** with the `.deb` |
-| tag `v0.2.0` | release `0.2.0`, a **draft** GitHub release (publish it by hand) |
+| tag `v0.2.0-rc1` | release candidate `0.5.0~rc1`, a GitHub **pre-release** with the `.deb` |
+| tag `v0.2.0` | release `0.5.0`, a **draft** GitHub release (publish it by hand) |
 
 - The package is built natively on GitHub's arm64 runner
   (`ubuntu-24.04-arm`, available to private repositories), in a Debian 13
