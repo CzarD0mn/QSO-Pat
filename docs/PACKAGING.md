@@ -22,10 +22,12 @@ If anything fails, it stops and writes nothing:
    `/usr/lib/zerolink/ardopcf`. It is built from `ARDOP_REF` in
    `scripts/versions.env`, and the build stops unless the source is exactly
    `ARDOP_COMMIT`. Its license files go in `/usr/share/doc/zerolink/ardopcf/`.
-   Setup & install offers both on the CardputerZero and the uConsole:
-   **ARDOP modem** copies this one into place (`install-ardop.sh`), and
-   **ARDOP, built from source** builds ardopcf on the device
-   (`install-ardop.sh --source`).
+   Setup & install offers two choices on the CardputerZero and the uConsole,
+   each replacing the installed ardopcf: **ARDOP modem (prebuilt)** copies
+   this one into place (`install-ardop.sh --prebuilt`), and **ARDOP, newer
+   from GitHub** builds a newer ardopcf release on the device, if there is
+   one (`install-ardop.sh --latest`). Install all keeps an installed ardopcf
+   of this version or newer.
 
    **Smoke test** of the packaged binaries:
    - `zerolink version` reports the package version;

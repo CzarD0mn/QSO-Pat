@@ -39,7 +39,7 @@ static void usage(FILE *f)
           "  install [all|COMPONENT...]\n"
           "                     run the helper install scripts (uses sudo); components:\n"
           "                     pat ardop mercury ax25 hamlib permissions,\n"
-          "                     ardop-source (build ardopcf here, not the packaged one),\n"
+          "                     ardop-latest (build a newer ardopcf from GitHub, if there is one),\n"
           "                     hamlib-latest (Hamlib 4.7.2+ with the QMX and X6200 models)\n"
           "  desktop [remove]   add (or remove) ZeroLink in your desktop's application menu\n"
           "                     (LXDE, GNOME, KDE...; ~/.local/share/applications)\n"

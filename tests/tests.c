@@ -1800,12 +1800,12 @@ static void test_hamlib(void)
         free(ab);
     }
     CHECK(component_by_key("hamlib-latest") >= 0);
-    /* ARDOP: the packaged ardopcf by default, or a build from source */
-    int ap = component_by_key("ardop"), as = component_by_key("ardop-source");
-    CHECK(ap >= 0 && as >= 0);
+    /* ARDOP: the prebuilt ardopcf, or a newer one built from GitHub */
+    int ap = component_by_key("ardop"), as = component_by_key("ardop-latest");
+    CHECK(ap >= 0 && as >= 0 && component_by_key("ardop-source") < 0);
     if (ap >= 0 && as >= 0) {
-        CHECK(COMPONENTS[ap].arg == NULL);
-        CHECK_STR(COMPONENTS[as].arg, "--source");
+        CHECK_STR(COMPONENTS[ap].arg, "--prebuilt");
+        CHECK_STR(COMPONENTS[as].arg, "--latest");
         CHECK_STR(COMPONENTS[as].script, COMPONENTS[ap].script);
         CHECK_STR(COMPONENTS[as].binary, "ardopcf");
     }
