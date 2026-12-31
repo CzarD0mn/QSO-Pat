@@ -1493,8 +1493,9 @@ static void test_devices(void)
 }
 
 /* A sound modem that dies (here: kill -9, as in a crash) must not leave
- * the radio keyed: its keeper sends PTT off to rigctld, and a normal stop
- * does the same before rigctld goes. */
+ * the radio keyed: its keeper sends PTT off to rigctld, and again at +0.5 s
+ * and +1.5 s in case Pat relays a late PTT on (the fake rigctld reports PTT
+ * on, as if it had). A normal stop sends it once, before rigctld goes. */
 static void test_unkey(void)
 {
     current = "unkey on modem exit";
@@ -1514,6 +1515,7 @@ static void test_unkey(void)
     cfg_set_str(&c, "audio.playback", "plughw:CARD=Device,DEV=0");
     cfg_set_int(&c, "ardop.port", free_port());
     setenv("FAKE_RIG_LOG", rlog, 1);
+    setenv("FAKE_RIG_PTT", "1", 1); /* a late PTT on keyed the radio again */
     char msg[256] = "";
     int rc = svc_start(&c, SVC_ARDOP, msg, sizeof msg); /* starts rigctld first */
     CHECK(rc == 0);
@@ -1536,15 +1538,35 @@ static void test_unkey(void)
     char *log = svc_tail(SVC_ARDOP, 10);
     CHECK(strstr(log, "[zerolink] ardopcf ended (killed by signal 9): PTT off sent to rigctld\n"));
     free(log);
+    /* sent again at +0.5 s and +1.5 s, PTT found on both times */
+    int offs = 0;
+    for (int i = 0; i < 60 && offs < 3; i++) {
+        char *t = read_file(rlog, NULL);
+        offs = 0;
+        for (char *p = t; p && (p = strstr(p, "T 0\n")); p += 4) offs++;
+        free(t);
+        if (offs < 3) usleep(50000);
+    }
+    CHECK(offs == 3);
+    usleep(200000);
+    log = svc_tail(SVC_ARDOP, 10);
+    CHECK(strstr(log, "[zerolink] ardopcf: PTT was on again 0.5 s after it ended (a late PTT on): PTT off sent again\n"));
+    CHECK(strstr(log, "[zerolink] ardopcf: PTT was on again 1.5 s after it ended (a late PTT on): PTT off sent again\n"));
+    free(log);
     CHECK(svc_pid(SVC_ARDOP) == 0);
 
     /* a normal stop unkeys too, before rigctld is stopped */
     rc = svc_start(&c, SVC_ARDOP, msg, sizeof msg);
     CHECK(rc == 0);
     unlink(rlog);
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     svc_stop_all();
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    /* stopped by ZeroLink: once, and no 1.5 s wait for repeats */
+    CHECK((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000 < 1400);
     char *t = read_file(rlog, NULL);
-    CHECK(t && strstr(t, "T 0\n"));
+    CHECK(t && strstr(t, "T 0\n") && !strstr(strstr(t, "T 0\n") + 4, "T 0\n"));
     free(t);
     log = svc_tail(SVC_ARDOP, 10);
     CHECK(strstr(log, "[zerolink] ardopcf ended (killed by signal 15): PTT off sent to rigctld\n"));
@@ -1552,6 +1574,7 @@ static void test_unkey(void)
     CHECK(svc_keepers() == 0);
     CHECK(zombie_children() == 0);
     unsetenv("FAKE_RIG_LOG");
+    unsetenv("FAKE_RIG_PTT");
     cfg_free(&c);
 }
 

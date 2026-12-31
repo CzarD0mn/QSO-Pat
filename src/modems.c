@@ -494,23 +494,61 @@ static void keepers_wait(int svc, int ms)
 }
 
 /* In the keeper: the daemon has ended. PTT off through rigctld, noted in
- * the daemon's log. */
+ * the daemon's log.
+ *
+ * With ARDOP, Pat keys the radio for the modem (ptt_ctrl) and can relay a
+ * PTT on the modem sent just before it died after our PTT off: seen on a
+ * uConsole, 140-190 ms later, which would leave the radio keyed. So unless
+ * ZeroLink stopped the modem (SIGTERM: it unkeys on its way out), PTT off
+ * goes again at +0.5 s and +1.5 s, logged if PTT was found on. */
+#define UNKEY_AGAIN_MS {500, 1500}
+
+static int unkey_once(int port, int *was_on)
+{
+    rig_close(); /* a copy of ZeroLink's connection, if it had one: not ours */
+    rig_set_timeout(2000);
+    int rc = -1;
+    if (rig_open(port, 1500) == 0) {
+        if (was_on) *was_on = rig_ptt_get() == 1;
+        rc = rig_ptt_off();
+    }
+    return rc;
+}
+
+static void keeper_note(const char *log, const char *fmt, const char *name, const char *a, const char *b)
+{
+    int fd = open(log, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    dprintf(fd, fmt, name, a, b);
+    close(fd);
+}
+
 static void keeper_unkey(int port, const char *log, const char *name, int status)
 {
     char how[48];
     if (WIFSIGNALED(status)) snprintf(how, sizeof how, "killed by signal %d", WTERMSIG(status));
     else snprintf(how, sizeof how, "exit code %d", WEXITSTATUS(status));
-    rig_close(); /* a copy of ZeroLink's connection, if it had one: not ours */
-    rig_set_timeout(2000);
-    int rc = rig_open(port, 1500) == 0 ? rig_ptt_off() : -1;
+    int rc = unkey_once(port, NULL);
     const char *err = rc ? rig_error() : "";
+    char what[160];
+    if (rc == 0) snprintf(what, sizeof what, "PTT off sent to rigctld");
+    else snprintf(what, sizeof what, "could not send PTT off to rigctld: %s", err && *err ? err : "no answer");
+    keeper_note(log, "[zerolink] %s ended (%s): %s\n", name, how, what);
     rig_close();
-    int fd = open(log, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (fd >= 0) {
-        dprintf(fd, "[zerolink] %s ended (%s): %s%s\n", name, how,
-                rc == 0 ? "PTT off sent to rigctld" : "could not send PTT off to rigctld: ",
-                rc == 0 ? "" : (err && *err ? err : "no answer"));
-        close(fd);
+    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGTERM) return; /* stopped by ZeroLink */
+    static const int again[] = UNKEY_AGAIN_MS;
+    int slept = 0;
+    for (size_t i = 0; i < sizeof again / sizeof *again; i++) {
+        usleep((useconds_t)(again[i] - slept) * 1000);
+        slept = again[i];
+        int on = 0;
+        if (unkey_once(port, &on) == 0 && on) {
+            char when[16];
+            snprintf(when, sizeof when, "%.1f s", again[i] / 1000.0);
+            keeper_note(log, "[zerolink] %s: PTT was on again %s after it ended (a late PTT on): %s\n", name, when,
+                        "PTT off sent again");
+        }
+        rig_close();
     }
 }
 

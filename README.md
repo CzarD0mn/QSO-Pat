@@ -190,7 +190,10 @@ had it open.
 whenever ARDOP, Mercury or Dire Wolf ends (stopped, crashed or killed),
 ZeroLink sends PTT off through rigctld and notes it in the modem's log.
 Whoever keyed the radio may not be there to unkey it: Pat keys it for ARDOP
-and did not release PTT when ardopcf was killed mid-transmission. Other PTT
+and did not release PTT when ardopcf was killed mid-transmission. Pat can
+also pass on a PTT on that ardopcf sent just before it died, after ZeroLink's
+PTT off, so when a modem ends without ZeroLink stopping it, PTT off goes
+again 0.5 s and 1.5 s later (the log says if PTT was found on). Other PTT
 methods (serial RTS/DTR, CM108, GPIO) are held by the modem itself and are
 not covered.
 
