@@ -35,7 +35,7 @@ jobs:
           apt-get update -q
           apt-get install -y -q --no-install-recommends \
             build-essential pkg-config dpkg-dev libncurses-dev libcjson-dev libvterm-dev \
-            zlib1g-dev shellcheck valgrind python3 git ca-certificates xz-utils
+            zlib1g-dev libasound2-dev shellcheck valgrind python3 git ca-certificates xz-utils
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0

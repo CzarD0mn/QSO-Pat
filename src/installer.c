@@ -18,7 +18,10 @@
 
 const component_t COMPONENTS[COMPONENT_COUNT] = {
     {"pat", "Pat (Winlink client)", "install-pat.sh", "pat", "Downloads the official .deb from GitHub", NULL},
-    {"ardop", "ARDOP modem (ardopcf)", "install-ardop.sh", "ardopcf", "Builds ardopcf from source (~5 min)", NULL},
+    {"ardop", "ARDOP modem (ardopcf)", "install-ardop.sh", "ardopcf",
+     "The ardopcf shipped in ZeroLink's package: ready in seconds", NULL},
+    {"ardop-source", "ARDOP, built from source", "install-ardop.sh", "ardopcf",
+     "Builds ardopcf from source (~5 min on a uConsole; a CardputerZero may run out of memory)", "--source"},
     {"mercury", "Mercury HF modem", "install-mercury.sh", "mercury", "Builds Mercury from source (slow on a CM0)", NULL},
     {"ax25", "AX.25 (Dire Wolf)", "install-ax25.sh", "direwolf", "Dire Wolf + ax25-tools from Debian", NULL},
     {"hamlib", "Hamlib rig control", "install-hamlib.sh", "rigctld", "rigctld from Debian, for CAT PTT and QSY", NULL},

@@ -344,6 +344,12 @@ sudo ./install.sh --all --hamlib-latest   # the same, with Hamlib 4.7.2+
 > `make -j1` and warns if swap is small. If a build runs out of memory, the
 > install says so; see [Problems and logs](#problems-and-logs) for adding swap.
 
+> **ardopcf comes prebuilt.** ZeroLink's package carries an ardopcf built
+> from the same pinned source, and Setup & install → **ARDOP modem** puts it
+> in place in seconds, on the CardputerZero and the uConsole. **ARDOP, built
+> from source** builds it on the device instead: about 5 minutes on a
+> uConsole; the CardputerZero's CM0 can run out of memory doing it.
+
 Installing also:
 - adds you to the `audio`, `dialout`, `plugdev` and `gpio` groups (log out and
   back in afterwards),

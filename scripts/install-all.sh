@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Install everything ZeroLink uses, or just the named components.
-#   usage: install-all.sh [--hamlib-latest] [permissions pat hamlib hamlib-latest ax25 ardop mercury]
+#   usage: install-all.sh [--hamlib-latest] [permissions pat hamlib hamlib-latest ax25 ardop ardop-source mercury]
 #
 #   hamlib         Debian's Hamlib (rigctld)
 #   hamlib-latest  Hamlib 4.7.2 or newer, with the QMX and X6200 models
 #                  (install-hamlib.sh --latest)
+#   ardop          the ardopcf shipped in ZeroLink's package (built from
+#                  source only if the package has none)
+#   ardop-source   build ardopcf from source here
 #   --hamlib-latest  install hamlib-latest in place of hamlib
 source "$(dirname "$0")/lib/common.sh"
 need_root "$@"
@@ -14,7 +17,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 declare -A script=(
   [permissions]=setup-permissions.sh [pat]=install-pat.sh [hamlib]=install-hamlib.sh
   [hamlib-latest]="install-hamlib.sh --latest"
-  [ax25]=install-ax25.sh [ardop]=install-ardop.sh [mercury]=install-mercury.sh
+  [ax25]=install-ax25.sh [ardop]=install-ardop.sh [ardop-source]="install-ardop.sh --source"
+  [mercury]=install-mercury.sh
 )
 latest=0; parts=()
 for a in "$@"; do

@@ -8,6 +8,15 @@ Comment: /usr/bin/zerolink has libvterm built in (Debian's libvterm-dev,
  its src/unicode.c: Markus Kuhn, 2007-05-26, License: permissive.
  https://www.leonerd.org.uk/code/libvterm/ ; both licenses are below.
 
+Files: usr/lib/zerolink/ardopcf
+Copyright: 2014-2024 Rick Muething, John Wiseman, Peter LaRue
+License: MIT
+Comment: ardopcf, built unchanged from https://github.com/pflarue/ardop
+ (the tag and commit in /usr/share/zerolink/scripts/versions.env). It
+ includes hidapi (BSD-style option), zf_log (MIT), PJRC rawhid (MIT-style),
+ Beej's socket code (public domain) and Simon Rockliff's Reed-Solomon code;
+ the license files are in /usr/share/doc/zerolink/ardopcf/.
+
 Files: *
 Copyright: 2026 CzarD0mn
 License: GPL-3.0-or-later

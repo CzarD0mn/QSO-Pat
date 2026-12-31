@@ -124,9 +124,11 @@ git_checkout() {
   echo "$dir"
 }
 
-# The M5Stack CardputerZero: its launcher (APPLaunch) or its keypad keymap.
+# The M5Stack CardputerZero: its launcher program or its keypad keymap.
+# Not /usr/share/APPLaunch alone: ZeroLink's own package puts its launcher
+# entry there on every device, the uConsole too.
 is_cardputer() {
-  [[ -d /usr/share/APPLaunch || -f /usr/share/keymaps/tca8418_keypad_m5stack_keymap.map ]]
+  [[ -x /usr/share/APPLaunch/bin/M5CardputerZero-APPLaunch || -f /usr/share/keymaps/tca8418_keypad_m5stack_keymap.map ]]
 }
 
 add_user_to_groups() {

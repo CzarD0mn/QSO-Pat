@@ -22,11 +22,14 @@
 #   3. the unit tests (tests/tests.c): every check passes
 #   4. shellcheck on every script
 #   5. the unit tests again under valgrind: no memory errors, no leaks
-#   6. package it, then run the packaged binary: version, scripts, doctor
+#   6. build the prebuilt ardopcf from its pinned commit,
+#      package it all, then run the packaged binaries: version, scripts, doctor
 #   7. packaging/store-check.py: the CardputerZero store's rules, and its own
 #      policy scripts (required online for rc / release)
 # Building needs: build-essential pkg-config dpkg-dev libncurses-dev
-# libcjson-dev libvterm-dev zlib1g-dev shellcheck valgrind python3.
+# libcjson-dev libvterm-dev zlib1g-dev libasound2-dev git shellcheck valgrind
+# python3, and the network (ardopcf's source; ZEROLINK_ARDOP_SRC=<checkout>
+# uses a local one).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -64,9 +67,10 @@ fi
 arch=$(dpkg --print-architecture 2>/dev/null || echo unknown)
 [[ $arch == arm64 ]] || fail "packages are arm64 only (CardputerZero, uConsole); this machine is $arch. Build on the device or another arm64 Debian 13 machine."
 
-for t in make cc objdump pkg-config dpkg-deb dpkg-shlibdeps python3 shellcheck; do
-  command -v "$t" >/dev/null || fail "$t is needed (sudo apt install build-essential pkg-config dpkg-dev shellcheck python3)"
+for t in make cc objdump pkg-config dpkg-deb dpkg-shlibdeps python3 shellcheck git; do
+  command -v "$t" >/dev/null || fail "$t is needed (sudo apt install build-essential pkg-config dpkg-dev shellcheck python3 git)"
 done
+[[ -f /usr/include/alsa/asoundlib.h ]] || fail "libasound2-dev is needed for ardopcf (sudo apt install libasound2-dev)"
 [[ $novg -eq 1 ]] || command -v valgrind >/dev/null || fail "valgrind is needed (sudo apt install valgrind)"
 
 base=$(sed -n 's/^VERSION *:= *//p' Makefile)
@@ -149,6 +153,37 @@ stage="$work/root"
   || { cat "$work/install.log"; fail "make install failed"; }
 doc="$stage/usr/share/doc/zerolink"
 install -D -m 644 packaging/debian/copyright "$doc/copyright"
+
+# The package carries a prebuilt ardopcf, built here from the pinned commit:
+# the CardputerZero can't build it (it runs out of memory). Setup & install
+# offers it, or a build from source, on every device (install-ardop.sh).
+# shellcheck disable=SC1091 # plain assignments, checked with the install scripts
+source scripts/versions.env
+say "      prebuilt ardopcf $ARDOP_REF"
+asrc="$work/ardop"
+if [[ -n "${ZEROLINK_ARDOP_SRC:-}" ]]; then
+  cp -a "$ZEROLINK_ARDOP_SRC" "$asrc"
+else
+  git clone --quiet --depth 1 --branch "$ARDOP_REF" "$ARDOP_REPO" "$asrc" >"$work/ardop.log" 2>&1 \
+    || { cat "$work/ardop.log"; fail "could not download ardopcf $ARDOP_REF from $ARDOP_REPO"; }
+fi
+acommit=$(git -C "$asrc" rev-parse HEAD 2>/dev/null || echo none)
+[[ "$acommit" == "$ARDOP_COMMIT" ]] \
+  || fail "ardopcf $ARDOP_REF is commit $acommit, expected ARDOP_COMMIT $ARDOP_COMMIT (scripts/versions.env)"
+make -C "$asrc" clean >/dev/null 2>&1 || true
+make -C "$asrc" -j"$(nproc)" CFLAGS="$ARDOP_CFLAGS" >>"$work/ardop.log" 2>&1 \
+  || { tail -30 "$work/ardop.log"; fail "ardopcf $ARDOP_REF did not build"; }
+"$asrc/ardopcf" -h 2>&1 | grep -q "Version $ARDOP_REF" \
+  || fail "the ardopcf built from $ARDOP_REF does not report Version $ARDOP_REF"
+install -D -s -m 755 "$asrc/ardopcf" "$stage/usr/lib/zerolink/ardopcf"
+adoc="$doc/ardopcf"
+install -D -m 644 "$asrc/LICENSE" "$adoc/LICENSE"
+install -m 644 "$asrc/lib/hid/LICENSE.txt" "$adoc/LICENSE.hidapi"
+install -m 644 "$asrc/lib/hid/LICENSE-orig.txt" "$adoc/LICENSE-orig.hidapi"
+install -m 644 "$asrc/lib/zf_log/LICENSE" "$adoc/LICENSE.zf_log"
+sed -n '1,/\*\//p' "$asrc/lib/rawhid/rawhid.c" >"$adoc/LICENSE.rawhid"
+grep -q 'PJRC' "$adoc/LICENSE.rawhid" || fail "rawhid.c's license header was not found"
+chmod 644 "$adoc/LICENSE.rawhid"
 gzip -9n <README.md >"$doc/README.md.gz"
 maint="${ZEROLINK_MAINTAINER:-$(grep -v '^#' packaging/debian/maintainer | sed '/^$/d' | head -1)}"
 stamp=$(if [[ $git_ok -eq 1 ]]; then git log -1 --format=%ct; else date +%s; fi)
@@ -164,8 +199,9 @@ chmod 644 "$doc"/*.gz
 
 mkdir -p "$work/shlibs/debian" "$stage/DEBIAN"
 printf 'Source: zerolink\n\nPackage: zerolink\nArchitecture: any\n' >"$work/shlibs/debian/control"
-deps=$(cd "$work/shlibs" && dpkg-shlibdeps -O -e"$stage/usr/bin/zerolink" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+deps=$(cd "$work/shlibs" && dpkg-shlibdeps -O -e"$stage/usr/bin/zerolink" -e"$stage/usr/lib/zerolink/ardopcf" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 [[ -n "$deps" ]] || fail "dpkg-shlibdeps found no dependencies"
+[[ "$deps" == *libasound2* ]] || fail "the package must depend on libasound2 (the prebuilt ardopcf needs it): $deps"
 # libvterm is built in (Makefile VTERM_STATIC): devices that can't install
 # libvterm0 must still be able to install the package.
 if [[ "$deps" == *libvterm* ]] || objdump -p "$stage/usr/bin/zerolink" 2>/dev/null | grep -q 'NEEDED.*libvterm'; then
@@ -189,6 +225,9 @@ for want in "  $debver" "  commit $commit${dirty:+-dirty}" "  built  $built"; do
 done
 case "$channel" in test) want="test build" ;; rc) want="release candidate" ;; *) want="release" ;; esac
 [[ "${about%%$'\n'*}" == "ZeroLink $base, $want" ]] || { echo "$about"; fail "the About text does not say '$want'"; }
+"$x/usr/lib/zerolink/ardopcf" -h 2>&1 | grep -q "Version $ARDOP_REF" \
+  || fail "the packaged ardopcf does not report Version $ARDOP_REF"
+[[ -f "$x/usr/share/doc/zerolink/ardopcf/LICENSE" ]] || fail "the packaged ardopcf has no license file"
 for s in "$x"/usr/share/zerolink/scripts/*.sh "$x"/usr/share/zerolink/scripts/lib/*.sh; do
   bash -n "$s" || fail "bad shell syntax in the packaged $(basename "$s")"
 done
@@ -231,7 +270,8 @@ mv "$work/$name" "$out/$name"
   echo "warnings:  none (-Werror)"
   echo "shellcheck: ok"
   echo "valgrind:  $vg"
-  echo "smoke:     version, about, scripts, doctor, launcher entry"
+  echo "ardopcf:   $ARDOP_REF (commit ${ARDOP_COMMIT:0:12}), prebuilt (usr/lib/zerolink/ardopcf)"
+  echo "smoke:     version, about, scripts, doctor, launcher entry, ardopcf"
   echo "store:     $(tail -1 "$work/store.log")"
   echo "sha256:    $(cut -d' ' -f1 "$out/$name.sha256")"
 } >"$out/$name.build-info.txt"

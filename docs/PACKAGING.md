@@ -17,11 +17,23 @@ If anything fails, it stops and writes nothing:
 3. **Unit tests** (`tests/tests.c`): every check passes (`N checks, 0 failed`).
 4. **shellcheck** on every script, including the package's postinst.
 5. **valgrind** on the unit tests: no memory errors and no leaks.
-6. **Smoke test** of the packaged binary:
+6. **ardopcf for the CardputerZero:** the CardputerZero can't build ardopcf
+   (it runs out of memory), so the package carries one in
+   `/usr/lib/zerolink/ardopcf`. It is built from `ARDOP_REF` in
+   `scripts/versions.env`, and the build stops unless the source is exactly
+   `ARDOP_COMMIT`. Its license files go in `/usr/share/doc/zerolink/ardopcf/`.
+   Setup & install offers both on the CardputerZero and the uConsole:
+   **ARDOP modem** copies this one into place (`install-ardop.sh`), and
+   **ARDOP, built from source** builds ardopcf on the device
+   (`install-ardop.sh --source`).
+
+   **Smoke test** of the packaged binaries:
    - `zerolink version` reports the package version;
    - the helper scripts are found in `/usr/share/zerolink/scripts`;
    - `zerolink doctor` runs;
-   - the launcher entry runs `/usr/bin/zerolink`.
+   - the launcher entry runs `/usr/bin/zerolink`;
+   - the packaged ardopcf reports `ARDOP_REF`, and the package depends on
+     `libasound2` for it.
 7. **Store rules** (`packaging/store-check.py`): the CardputerZero AppStore's
    rules for install paths, the launcher `.desktop` and icon, maintainer
    scripts, setuid files, the Maintainer field, and `app-builder.json`.
@@ -32,7 +44,9 @@ If anything fails, it stops and writes nothing:
 Only a test build may skip a step: `--offline` skips 7's online part, and
 `--no-valgrind` skips 5. Packages are arm64 only: `build-deb.sh` runs on the
 CardputerZero, the uConsole or another arm64 Debian 13 machine (GitHub's
-arm64 runner), and refuses anything else. Each `.deb` comes with a `.sha256` and a `.build-info.txt`
+arm64 runner), and refuses anything else. In practice build on GitHub's
+runner or the uConsole: building the package compiles ardopcf, which the
+CardputerZero can't. Each `.deb` comes with a `.sha256` and a `.build-info.txt`
 recording what passed.
 
 ## Channels and versions
@@ -48,12 +62,13 @@ a test build and the release replaces the candidates. The base version is
 `VERSION` in the Makefile; `"version"` in `app-builder.json` must match it,
 and the build checks that.
 
-Building needs arm64 Debian 13: the CardputerZero or uConsole itself, or
-another arm64 trixie machine:
+Building needs arm64 Debian 13 and the network (for ardopcf's source;
+`ZEROLINK_ARDOP_SRC=<checkout>` uses a local one): the uConsole, or another
+arm64 trixie machine:
 
 ```sh
 sudo apt install build-essential pkg-config dpkg-dev libncurses-dev libcjson-dev \
-  libvterm-dev zlib1g-dev shellcheck valgrind python3
+  libvterm-dev zlib1g-dev libasound2-dev git shellcheck valgrind python3
 make deb                     # -> dist/zerolink_<version>_<arch>.deb (+ .sha256, .build-info.txt)
 ```
 
