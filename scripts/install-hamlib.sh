@@ -10,7 +10,7 @@
 #                    Fails unless the result lists every model in
 #                    HAMLIB_REQUIRED_MODELS (QRP Labs QMX 2057, Xiegu X6200 3091).
 #   --source         --latest, but skip apt: build the pinned release into
-#                    /opt/zerolink/hamlib (30+ minutes on a CardputerZero).
+#                    /opt/qso-pat/hamlib (30+ minutes on a CardputerZero).
 #   --force          reinstall even if a good Hamlib is already there.
 #   --remove-source  remove a Hamlib built by --source (Debian's is used again).
 #
@@ -32,8 +32,8 @@ for a in "$@"; do
   esac
 done
 
-HL_OPT="${ZL_HAMLIB_DIR:-/opt/zerolink/hamlib}"   # source builds: $HL_OPT-<version>, $HL_OPT links to it
-BPO_LIST=/etc/apt/sources.list.d/zerolink-trixie-backports.sources
+HL_OPT="${ZL_HAMLIB_DIR:-/opt/qso-pat/hamlib}"   # source builds: $HL_OPT-<version>, $HL_OPT links to it
+BPO_LIST=/etc/apt/sources.list.d/qso-pat-trixie-backports.sources
 
 hl_name() {
   case "$1" in
@@ -103,7 +103,7 @@ ensure_backports() {
   [[ -f "$key" ]] || apt_install debian-archive-keyring || return 1
   say "Adding Debian trixie-backports to apt ($BPO_LIST)"
   cat >"$BPO_LIST" <<EOF
-# Added by ZeroLink (install-hamlib.sh --latest) for Hamlib $HAMLIB_VERSION.
+# Added by QSO-Pat (install-hamlib.sh --latest) for Hamlib $HAMLIB_VERSION.
 # Packages come from here only when asked for: apt-get install -t trixie-backports
 Types: deb
 URIs: http://deb.debian.org/debian
@@ -178,7 +178,7 @@ build_source() {
   for f in "$HL_OPT"/bin/*; do
     t="$ZL_PREFIX/bin/$(basename "$f")"
     if [[ -e "$t" || -L "$t" ]] && ! ours "$t"; then
-      warn "Leaving $t alone (not installed by ZeroLink)"
+      warn "Leaving $t alone (not installed by QSO-Pat)"
       continue
     fi
     ln -sfn "$f" "$t"
@@ -200,8 +200,8 @@ if [[ $latest -eq 0 ]]; then
   say "Installed: $(hl_describe "$rig")"
   missing=$(hl_missing "$rig")
   if [[ -n "$missing" ]]; then
-    for m in $missing; do warn "This Hamlib has no $(hl_name "$m") model; ZeroLink uses the older backend instead."; done
-    warn "For Hamlib $HAMLIB_VERSION: $0 --latest (in ZeroLink: Setup > Hamlib $HAMLIB_VERSION)."
+    for m in $missing; do warn "This Hamlib has no $(hl_name "$m") model; QSO-Pat uses the older backend instead."; done
+    warn "For Hamlib $HAMLIB_VERSION: $0 --latest (in QSO-Pat: Setup > Hamlib $HAMLIB_VERSION)."
   fi
   exit 0
 fi

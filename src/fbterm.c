@@ -106,12 +106,12 @@ static void on_term(int sig)
     g_term = 1;
 }
 
-/* One line per start and end in logs/zerolink.log, flushed to the card at
+/* One line per start and end in logs/qso-pat.log, flushed to the card at
  * once: if the device freezes right after, the line is still there. */
 static void note(const char *fmt, ...)
 {
     char path[ZL_PATH], line[256], when[32];
-    snprintf(path, sizeof path, "%s/zerolink.log", path_log_dir());
+    snprintf(path, sizeof path, "%s/qso-pat.log", path_log_dir());
     time_t t = time(NULL);
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", localtime(&t));
     int k = snprintf(line, sizeof line, "%s [%d] ", when, (int)getpid());
@@ -316,7 +316,7 @@ static void show_overlay(int on)
 {
     if (on == T.overlay) return;
     T.overlay = on;
-    if (on) draw_text(T.rows - 1, " Hold esc to exit ZeroLink...", 0x000000, 0xe0c000);
+    if (on) draw_text(T.rows - 1, " Hold esc to exit QSO-Pat...", 0x000000, 0xe0c000);
     else
         for (int c = 0; c < T.cols; c++) draw_cell(T.rows - 1, c);
 }
@@ -363,12 +363,12 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
     memset(&T, 0, sizeof T);
     T.master = -1;
     scopy(T.fbwant, sizeof T.fbwant, fbdev ? fbdev : "auto");
-    note("ZeroLink %s started on the framebuffer (%s)", ZL_VERSION, T.fbwant);
+    note("QSO-Pat %s started on the framebuffer (%s)", ZL_VERSION, T.fbwant);
     if (fbdev_open(&T.fb, T.fbwant) < 0) {
         note("ended: no framebuffer to draw on");
         return -1;
     }
-    const char *in = getenv("ZEROLINK_INPUT");
+    const char *in = getenv("QSO_PAT_INPUT");
     kbd_open(in && *in ? in : kbdev);
     layout();
 
@@ -411,7 +411,7 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
         kbd_close();
         fbdev_close(&T.fb);
         setenv("TERM", "xterm-256color", 1);
-        setenv("ZEROLINK_FB_HOST", hostpid, 1);
+        setenv("QSO_PAT_FB_HOST", hostpid, 1);
         if (!utf8_locale()) setenv("LC_ALL", "C.UTF-8", 1);
         _exit(child(arg));
     }
@@ -425,7 +425,7 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
     sigaction(SIGHUP, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
 
-    int auto_fb = !strcmp(T.fbwant, "auto") && !getenv("ZEROLINK_FB_FILE");
+    int auto_fb = !strcmp(T.fbwant, "auto") && !getenv("QSO_PAT_FB_FILE");
     int was_external = fbdev_external_connected();
     long long next_hotplug = now_ms() + HOTPLUG_MS;
     int status = 0;
@@ -536,9 +536,9 @@ int fbterm_run(const char *fbdev, const char *kbdev, int (*child)(void *), void 
 
 void fbterm_notify_settings(void)
 {
-    const char *h = getenv("ZEROLINK_FB_HOST");
+    const char *h = getenv("QSO_PAT_FB_HOST");
     long pid;
     if (h && str_to_int(h, &pid) == 0 && pid > 1) kill((pid_t)pid, SIGUSR1);
 }
 
-int fbterm_active(void) { return getenv("ZEROLINK_FB_HOST") != NULL; }
+int fbterm_active(void) { return getenv("QSO_PAT_FB_HOST") != NULL; }

@@ -19,7 +19,7 @@
 const component_t COMPONENTS[COMPONENT_COUNT] = {
     {"pat", "Pat (Winlink client)", "install-pat.sh", "pat", "Downloads the official .deb from GitHub", NULL},
     {"ardop", "ARDOP modem (prebuilt)", "install-ardop.sh", "ardopcf",
-     "The ardopcf shipped with ZeroLink, in seconds. Replaces the installed one", "--prebuilt"},
+     "The ardopcf shipped with QSO-Pat, in seconds. Replaces the installed one", "--prebuilt"},
     {"ardop-latest", "ARDOP, newer from GitHub", "install-ardop.sh", "ardopcf",
      "If GitHub has a newer ardopcf, builds it and replaces the installed one "
      "(~5 min on a uConsole; a CardputerZero may run out of memory)", "--latest"},
@@ -58,7 +58,7 @@ void install_log_path(const char *what, char *out, size_t n)
 
 static void on_alarm(int sig) { (void)sig; }
 
-/* The helper between ZeroLink and the install. It adopts every process
+/* The helper between QSO-Pat and the install. It adopts every process
  * the install leaves behind (PR_SET_CHILD_SUBREAPER) and collects them.
  * Without it they go to the nearest subreaper: under the CardputerZero
  * launcher that is APPLaunch, which never collects them, so sudo's
@@ -147,7 +147,7 @@ int install_run(const char *const keys[], int nkeys)
         char *sudo = which("sudo");
         if (sudo) {
             sv_take(&a, sudo);
-            sv_push(&a, "--preserve-env=ZEROLINK_VERSIONS_FILE");
+            sv_push(&a, "--preserve-env=QSO_PAT_VERSIONS_FILE");
         }
     }
     sv_push(&a, "bash");
@@ -167,7 +167,7 @@ int install_run(const char *const keys[], int nkeys)
     }
     /* Everything the script prints goes to the screen and to
      * logs/install-<component>.log, so a failed build can be looked at
-     * (and sent along with `zerolink report`) afterwards. */
+     * (and sent along with `qso-pat report`) afterwards. */
     char logp[ZL_PATH];
     install_log_path(nkeys == 1 ? keys[0] : "all", logp, sizeof logp);
     mkdirs(path_log_dir(), 0755);
@@ -179,7 +179,7 @@ int install_run(const char *const keys[], int nkeys)
         char when[32];
         time_t now = time(NULL);
         strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S %Z", localtime(&now));
-        fprintf(lf, "# ZeroLink %s, %s\n$ %s\n\n", ZL_VERSION, when, cmd);
+        fprintf(lf, "# QSO-Pat %s, %s\n$ %s\n\n", ZL_VERSION, when, cmd);
         fflush(lf);
     }
     free(cmd);
@@ -187,7 +187,7 @@ int install_run(const char *const keys[], int nkeys)
     if (lf) {
         fprintf(lf, "\n# exit status %d\n", rc);
         fclose(lf);
-        if (rc != 0) printf("\nThe full output is in %s\n(`zerolink report` collects it with the other logs.)\n", logp);
+        if (rc != 0) printf("\nThe full output is in %s\n(`qso-pat report` collects it with the other logs.)\n", logp);
     }
     sv_free(&a);
     return rc;

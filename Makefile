@@ -1,4 +1,4 @@
-# ZeroLink - build with: make        (needs libncurses-dev libcjson-dev libvterm-dev zlib1g-dev)
+# QSO-Pat - build with: make        (needs libncurses-dev libcjson-dev libvterm-dev zlib1g-dev)
 #            test with:  make check
 #            install:    sudo make install [PREFIX=/usr/local]
 #            package:    make deb | make deb-rc [RC=n] | make deb-release   (see docs/PACKAGING.md)
@@ -40,7 +40,7 @@ UI_OBJ   := $(UI:%=$(BUILD)/%.o)
 
 .PHONY: all check test lint clean install uninstall demo deb deb-rc deb-release
 
-all: $(BUILD)/zerolink
+all: $(BUILD)/qso-pat
 
 $(BUILD)/%.o: src/%.c $(wildcard src/*.h) | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -52,17 +52,17 @@ $(BUILD)/about.o: $(wildcard .git/logs/HEAD)
 $(BUILD):
 	mkdir -p $@
 
-$(BUILD)/zerolink: $(CORE_OBJ) $(UI_OBJ) $(BUILD)/main.o
+$(BUILD)/qso-pat: $(CORE_OBJ) $(UI_OBJ) $(BUILD)/main.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-$(BUILD)/test_zerolink: $(CORE_OBJ) $(BUILD)/tests.o
+$(BUILD)/test_qso-pat: $(CORE_OBJ) $(BUILD)/tests.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 $(BUILD)/tests.o: tests/tests.c $(wildcard src/*.h) | $(BUILD)
 	$(CC) $(CFLAGS) -Isrc -c -o $@ $<
 
-test: $(BUILD)/test_zerolink
-	cd tests && ../$(BUILD)/test_zerolink
+test: $(BUILD)/test_qso-pat
+	cd tests && ../$(BUILD)/test_qso-pat
 
 lint:
 	@if command -v shellcheck >/dev/null; then \
@@ -72,33 +72,33 @@ lint:
 
 check: all test lint
 
-demo: $(BUILD)/zerolink
-	$(BUILD)/zerolink --demo
+demo: $(BUILD)/qso-pat
+	$(BUILD)/qso-pat --demo
 
-install: $(BUILD)/zerolink
-	install -D -s -m 755 $(BUILD)/zerolink $(DESTDIR)$(PREFIX)/bin/zerolink
-	mkdir -p $(DESTDIR)$(PREFIX)/share/zerolink/scripts/lib
-	install -m 755 scripts/*.sh $(DESTDIR)$(PREFIX)/share/zerolink/scripts/
-	install -m 644 scripts/versions.env $(DESTDIR)$(PREFIX)/share/zerolink/scripts/
-	install -m 644 scripts/lib/*.sh $(DESTDIR)$(PREFIX)/share/zerolink/scripts/lib/
-	install -m 644 share/applaunch/icon-256.png $(DESTDIR)$(PREFIX)/share/zerolink/zerolink.png
+install: $(BUILD)/qso-pat
+	install -D -s -m 755 $(BUILD)/qso-pat $(DESTDIR)$(PREFIX)/bin/qso-pat
+	mkdir -p $(DESTDIR)$(PREFIX)/share/qso-pat/scripts/lib
+	install -m 755 scripts/*.sh $(DESTDIR)$(PREFIX)/share/qso-pat/scripts/
+	install -m 644 scripts/versions.env $(DESTDIR)$(PREFIX)/share/qso-pat/scripts/
+	install -m 644 scripts/lib/*.sh $(DESTDIR)$(PREFIX)/share/qso-pat/scripts/lib/
+	install -m 644 share/applaunch/icon-256.png $(DESTDIR)$(PREFIX)/share/qso-pat/qso-pat.png
 ifneq ($(FREEDESKTOP),0)
 	mkdir -p $(DESTDIR)$(PREFIX)/share/applications
-	sed -e 's|^Exec=.*|Exec=$(PREFIX)/bin/zerolink|' -e 's|^Icon=.*|Icon=$(PREFIX)/share/zerolink/zerolink.png|' \
-		share/zerolink.desktop > $(DESTDIR)$(PREFIX)/share/applications/zerolink.desktop
+	sed -e 's|^Exec=.*|Exec=$(PREFIX)/bin/qso-pat|' -e 's|^Icon=.*|Icon=$(PREFIX)/share/qso-pat/qso-pat.png|' \
+		share/qso-pat.desktop > $(DESTDIR)$(PREFIX)/share/applications/qso-pat.desktop
 endif
 ifneq ($(APPLAUNCH),)
 	mkdir -p $(DESTDIR)$(APPLAUNCH)/applications $(DESTDIR)$(APPLAUNCH)/share/images
-	sed 's|@BINDIR@|$(PREFIX)/bin|' share/applaunch/zerolink.desktop.in > $(DESTDIR)$(APPLAUNCH)/applications/zerolink.desktop
-	install -m 644 share/applaunch/zerolink.png share/applaunch/zerolink_100.png share/applaunch/zerolink_80.png \
+	sed 's|@BINDIR@|$(PREFIX)/bin|' share/applaunch/qso-pat.desktop.in > $(DESTDIR)$(APPLAUNCH)/applications/qso-pat.desktop
+	install -m 644 share/applaunch/qso-pat.png share/applaunch/qso-pat_100.png share/applaunch/qso-pat_80.png \
 		$(DESTDIR)$(APPLAUNCH)/share/images/
 endif
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/zerolink $(DESTDIR)$(PREFIX)/share/applications/zerolink.desktop
-	rm -rf $(DESTDIR)$(PREFIX)/share/zerolink
+	rm -f $(DESTDIR)$(PREFIX)/bin/qso-pat $(DESTDIR)$(PREFIX)/share/applications/qso-pat.desktop
+	rm -rf $(DESTDIR)$(PREFIX)/share/qso-pat
 ifneq ($(APPLAUNCH),)
-	rm -f $(DESTDIR)$(APPLAUNCH)/applications/zerolink.desktop $(DESTDIR)$(APPLAUNCH)/share/images/zerolink*.png
+	rm -f $(DESTDIR)$(APPLAUNCH)/applications/qso-pat.desktop $(DESTDIR)$(APPLAUNCH)/share/images/qso-pat*.png
 endif
 
 clean:

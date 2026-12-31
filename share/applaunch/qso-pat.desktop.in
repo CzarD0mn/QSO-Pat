@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=ZeroLink
+Name=QSO-Pat
 Comment=Winlink email over radio (Pat, ARDOP, Mercury, AX.25)
-Exec=@BINDIR@/zerolink
-Icon=share/images/zerolink.png
+Exec=@BINDIR@/qso-pat
+Icon=share/images/qso-pat.png
 Terminal=false
 Categories=HamRadio;Network;
 StartupNotify=false

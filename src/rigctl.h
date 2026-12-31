@@ -1,7 +1,7 @@
 /* A small client for Hamlib's rigctld (its TCP "extended response"
- * protocol). ZeroLink runs rigctld as one of its services (modems.c) so
- * that Pat, ardopcf, Mercury, Dire Wolf and ZeroLink itself share the one
- * CAT port; this is how ZeroLink reads the VFO and sets the data mode.
+ * protocol). QSO-Pat runs rigctld as one of its services (modems.c) so
+ * that Pat, ardopcf, Mercury, Dire Wolf and QSO-Pat itself share the one
+ * CAT port; this is how QSO-Pat reads the VFO and sets the data mode.
  * Adapted from QSO-Zero's rig/rigctl.c (same owner, GPL-3.0-or-later). */
 #ifndef ZL_RIGCTL_H
 #define ZL_RIGCTL_H

@@ -1,4 +1,4 @@
-/* ZeroLink: a pocket Winlink client for the M5Stack CardputerZero and
+/* QSO-Pat: a pocket Winlink client for the M5Stack CardputerZero and
  * other small Linux machines. See README.md. */
 #define _GNU_SOURCE
 #include <locale.h>
@@ -28,7 +28,7 @@
 
 static void usage(FILE *f)
 {
-    fputs("usage: zerolink [--demo] [--fb[=DEV] | --tty] [command]\n"
+    fputs("usage: qso-pat [--demo] [--fb[=DEV] | --tty] [command]\n"
           "\n"
           "  (no command)       start the UI\n"
           "  --demo             use a throwaway sandbox with sample mail\n"
@@ -41,13 +41,13 @@ static void usage(FILE *f)
           "                     pat ardop mercury ax25 hamlib permissions,\n"
           "                     ardop-latest (build a newer ardopcf from GitHub, if there is one),\n"
           "                     hamlib-latest (Hamlib 4.7.2+ with the QMX and X6200 models)\n"
-          "  desktop [remove]   add (or remove) ZeroLink in your desktop's application menu\n"
+          "  desktop [remove]   add (or remove) QSO-Pat in your desktop's application menu\n"
           "                     (LXDE, GNOME, KDE...; ~/.local/share/applications)\n"
           "  listen             show what is on the frequency (data, voice, nothing); never transmits\n"
           "  modem start|stop|status|cmd [ardop|mercury|ax25|rig]\n"
           "  report             save versions, device info, settings and logs to one file\n"
-          "                     (~/zerolink-report-DATE.txt; passwords left out) to send for help\n"
-          "  sync               write ZeroLink settings into Pat's config.json\n"
+          "                     (~/qso-pat-report-DATE.txt; passwords left out) to send for help\n"
+          "  sync               write QSO-Pat settings into Pat's config.json\n"
           "  version            print the version\n",
           f);
 }
@@ -114,7 +114,7 @@ static int cmd_listen(void)
     static listen_t l;
     char msg[256];
     if (listen_open(&l, &ZL.cfg, msg, sizeof msg) < 0) {
-        fprintf(stderr, "zerolink: %s\n", msg);
+        fprintf(stderr, "qso-pat: %s\n", msg);
         return 1;
     }
     signal(SIGINT, on_int);
@@ -124,7 +124,7 @@ static int cmd_listen(void)
     while (!g_stop) {
         usleep(100000);
         if (listen_poll(&l, msg, sizeof msg) < 0) {
-            fprintf(stderr, "zerolink: %s\n", msg);
+            fprintf(stderr, "qso-pat: %s\n", msg);
             rc = 1;
             break;
         }
@@ -146,12 +146,17 @@ static int g_demo; /* --demo: no menu-entry offer */
 static void start_hook(void)
 {
     if (!*cfg_callsign(&ZL.cfg)) first_run();
+    if (!g_demo && old_zerolink_installed()) ui_notify(OLD_ZEROLINK_NOTE);
+    if (!g_demo && desktop_old_entry_present() && !desktop_entry_present()) {
+        char m[ZL_PATH + 64]; /* ZeroLink's menu entry becomes QSO-Pat's */
+        if (desktop_entry_install(m, sizeof m) == 0) ui_notify("The menu entry is now QSO-Pat's");
+    }
     /* On a desktop, offer a menu entry once (the package can't ship one). */
     if (desktop_session() && !fbterm_active() && !desktop_entry_present() &&
         !cfg_bool(&ZL.cfg, "ui.desktop_offered") && !g_demo) {
         cfg_set_bool(&ZL.cfg, "ui.desktop_offered", 1);
         cfg_save(&ZL.cfg);
-        if (ui_confirm("Add ZeroLink to this desktop's application menu, so it starts without opening a "
+        if (ui_confirm("Add QSO-Pat to this desktop's application menu, so it starts without opening a "
                        "terminal first? (Settings > Menu entry changes it later.)",
                        "Menu entry")) {
             char m[ZL_PATH + 64];
@@ -209,7 +214,7 @@ int main(int argc, char **argv)
             fbdev = argv[i] + 5;
         } else if (!strcmp(argv[i], "--tty")) fb_force = -1;
         else if (!strcmp(argv[i], "--version") || !strcmp(argv[i], "-V")) {
-            puts("ZeroLink " ZL_VERSION);
+            puts("QSO-Pat " ZL_VERSION);
             return 0;
         } else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             usage(stdout);
@@ -231,12 +236,12 @@ int main(int argc, char **argv)
     }
     paths_init();
     paths_ensure();
-    if (cfg_load(&ZL.cfg, NULL) < 0) fprintf(stderr, "zerolink: settings file was unreadable; set aside as .bad\n");
+    if (cfg_load(&ZL.cfg, NULL) < 0) fprintf(stderr, "qso-pat: settings file was unreadable; set aside as .bad\n");
 
     const char *cmd = i < argc ? argv[i] : NULL;
     int rc = 0;
     if (cmd && !strcmp(cmd, "version")) {
-        puts("ZeroLink " ZL_VERSION);
+        puts("QSO-Pat " ZL_VERSION);
     } else if (cmd && !strcmp(cmd, "about")) {
         char *t = about_text();
         fputs(t, stdout);
@@ -274,7 +279,7 @@ int main(int argc, char **argv)
         rc = report_save(&ZL.cfg, d, out, sizeof out) ? 1 : 0;
         free(d);
         if (rc)
-            fprintf(stderr, "zerolink: cannot write %s\n", out);
+            fprintf(stderr, "qso-pat: cannot write %s\n", out);
         else
             printf("Saved %s\nIt holds your callsign and settings (no passwords). Send it to whoever is helping.\n", out);
     } else if (cmd && !strcmp(cmd, "listen")) {
@@ -299,7 +304,7 @@ int main(int argc, char **argv)
         if (fb) {
             rc = fbterm_run(fbdev, "auto", run_ui, NULL);
             if (rc < 0) {
-                fprintf(stderr, "zerolink: cannot open the framebuffer %s (in the video group?)\n", fbdev);
+                fprintf(stderr, "qso-pat: cannot open the framebuffer %s (in the video group?)\n", fbdev);
                 if (!isatty(0) || fb_force > 0) return 1;
                 fb = 0; /* fall back to this terminal */
                 rc = 0;
@@ -307,7 +312,7 @@ int main(int argc, char **argv)
         }
         if (!fb) {
             if (!isatty(0) || !isatty(1)) {
-                fputs("zerolink: the UI needs a terminal or a framebuffer (--fb)\n", stderr);
+                fputs("qso-pat: the UI needs a terminal or a framebuffer (--fb)\n", stderr);
                 return 2;
             }
             rc = run_ui(NULL);

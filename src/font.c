@@ -229,7 +229,7 @@ int font_load_file(font_t *f, const char *path)
 
 int font_load_size(font_t *f, const char *size)
 {
-    const char *dir = getenv("ZEROLINK_FONT_DIR");
+    const char *dir = getenv("QSO_PAT_FONT_DIR");
     if (!dir || !*dir) dir = "/usr/share/consolefonts";
     for (int i = 0; i < FONT_SIZE_COUNT; i++) {
         if (strcmp(size, FONT_SIZE_NAMES[i])) continue;

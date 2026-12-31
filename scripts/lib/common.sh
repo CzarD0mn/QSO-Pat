@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Shared helpers for the ZeroLink install scripts. Source, don't run.
+# Shared helpers for the QSO-Pat install scripts. Source, don't run.
 
 set -euo pipefail
 
 ZL_SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=../versions.env
-source "${ZEROLINK_VERSIONS_FILE:-$ZL_SCRIPTS_DIR/versions.env}"
+source "${QSO_PAT_VERSIONS_FILE:-$ZL_SCRIPTS_DIR/versions.env}"
 
 ZL_PREFIX="${ZL_PREFIX:-/usr/local}"
-ZL_BUILD_DIR="${ZL_BUILD_DIR:-/var/cache/zerolink/build}"
+ZL_BUILD_DIR="${ZL_BUILD_DIR:-/var/cache/qso-pat/build}"
 
 if [[ -t 1 ]]; then
   _b=$'\e[1m'; _g=$'\e[32m'; _y=$'\e[33m'; _r=$'\e[31m'; _n=$'\e[0m'
@@ -24,7 +24,7 @@ die()  { printf '%sxx%s  %s\n' "$_b$_r" "$_n" "$*" >&2; exit 1; }
 need_root() {
   if [[ $EUID -ne 0 ]]; then
     command -v sudo >/dev/null || die "Run this script as root (sudo not found)."
-    exec sudo --preserve-env=ZEROLINK_VERSIONS_FILE,ZL_PREFIX,ZL_BUILD_DIR \
+    exec sudo --preserve-env=QSO_PAT_VERSIONS_FILE,ZL_PREFIX,ZL_BUILD_DIR \
       bash "$0" "$@"
   fi
 }
@@ -41,16 +41,16 @@ target_user() {
 # Debian architecture name: arm64 (CardputerZero, uConsole) or armhf.
 deb_arch() { dpkg --print-architecture; }
 
-# ZeroLink targets ARM devices only: the CardputerZero and the uConsole.
+# QSO-Pat targets ARM devices only: the CardputerZero and the uConsole.
 is_arm() { case "$(deb_arch)" in arm64|armhf) return 0 ;; *) return 1 ;; esac; }
 
 check_os() {
-  is_arm || die "ZeroLink is for ARM devices (CardputerZero, uConsole); this machine is $(deb_arch)."
+  is_arm || die "QSO-Pat is for ARM devices (CardputerZero, uConsole); this machine is $(deb_arch)."
   if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
     . /etc/os-release
     if [[ "${VERSION_CODENAME:-}" != "trixie" ]]; then
-      warn "ZeroLink targets Debian 13 (trixie); this is ${PRETTY_NAME:-unknown}. Continuing."
+      warn "QSO-Pat targets Debian 13 (trixie); this is ${PRETTY_NAME:-unknown}. Continuing."
     fi
   fi
   command -v apt-get >/dev/null || die "apt-get not found; a Debian-based OS is required."
@@ -103,11 +103,11 @@ build_failed() {
   if dmesg 2>/dev/null | tail -n 200 | grep -qiE 'out of memory|oom-kill|killed process'; then
     warn "The kernel ran out of memory and killed the compiler ($(mem_total_mb) MB RAM,"
     warn "$(swap_total_mb) MB swap). Add a temporary swap file and run the install again:"
-    warn "  sudo fallocate -l 1G /var/tmp/zerolink.swap && sudo chmod 600 /var/tmp/zerolink.swap"
-    warn "  sudo mkswap /var/tmp/zerolink.swap && sudo swapon /var/tmp/zerolink.swap"
-    warn "(afterwards: sudo swapoff /var/tmp/zerolink.swap && sudo rm /var/tmp/zerolink.swap)"
+    warn "  sudo fallocate -l 1G /var/tmp/qso-pat.swap && sudo chmod 600 /var/tmp/qso-pat.swap"
+    warn "  sudo mkswap /var/tmp/qso-pat.swap && sudo swapon /var/tmp/qso-pat.swap"
+    warn "(afterwards: sudo swapoff /var/tmp/qso-pat.swap && sudo rm /var/tmp/qso-pat.swap)"
   fi
-  die "See the output above (also kept in ~/.local/state/zerolink/logs/)."
+  die "See the output above (also kept in ~/.local/state/qso-pat/logs/)."
 }
 
 # Fresh shallow checkout of a tag/branch into $ZL_BUILD_DIR/<name>.
@@ -125,7 +125,7 @@ git_checkout() {
 }
 
 # The M5Stack CardputerZero: its launcher program or its keypad keymap.
-# Not /usr/share/APPLaunch alone: ZeroLink's own package puts its launcher
+# Not /usr/share/APPLaunch alone: QSO-Pat's own package puts its launcher
 # entry there on every device, the uConsole too.
 is_cardputer() {
   [[ -x /usr/share/APPLaunch/bin/M5CardputerZero-APPLaunch || -f /usr/share/keymaps/tca8418_keypad_m5stack_keymap.map ]]

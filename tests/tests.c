@@ -1,4 +1,4 @@
-/* ZeroLink unit tests. Run from the tests/ directory (`make test` does).
+/* QSO-Pat unit tests. Run from the tests/ directory (`make test` does).
  *
  * Everything runs in a throwaway sandbox: HOME and the XDG directories
  * point into a temporary directory, so nothing touches the real config.
@@ -371,7 +371,7 @@ static void test_pat_settings(void)
     cfg_set_int(&c, "connect.tries", 4);
     pat_apply_settings(pat, &c);
     CHECK(obj(obj(pat, "ardop"), "connect_requests")->valueint == 4);
-    /* Keys ZeroLink does not manage are kept. */
+    /* Keys QSO-Pat does not manage are kept. */
     CHECK(cJSON_Compare(obj(pat, "connect_aliases"), obj(def, "connect_aliases"), 1));
 
     /* Rig control on, PTT through rigctld: Pat keys the rig for ARDOP. */
@@ -539,19 +539,19 @@ static void test_profiles(void)
 static void test_desktop(void)
 {
     current = "desktop entry";
-    char *t = desktop_entry_text("/usr/bin/zerolink", "/usr/share/zerolink/zerolink.png");
+    char *t = desktop_entry_text("/usr/bin/qso-pat", "/usr/share/qso-pat/qso-pat.png");
     CONTAINS(t, "[Desktop Entry]\nType=Application\n");
-    CONTAINS(t, "\nExec=/usr/bin/zerolink\n");
+    CONTAINS(t, "\nExec=/usr/bin/qso-pat\n");
     CONTAINS(t, "\nTerminal=true\n");
-    CONTAINS(t, "\nIcon=/usr/share/zerolink/zerolink.png\n");
+    CONTAINS(t, "\nIcon=/usr/share/qso-pat/qso-pat.png\n");
     free(t);
-    t = desktop_entry_text("/home/k1abc/my apps/zerolink", "mail-send-receive");
-    CONTAINS(t, "\nExec=\"/home/k1abc/my apps/zerolink\"\n");
+    t = desktop_entry_text("/home/k1abc/my apps/qso-pat", "mail-send-receive");
+    CONTAINS(t, "\nExec=\"/home/k1abc/my apps/qso-pat\"\n");
     free(t);
 
     char p[ZL_PATH], want[ZL_PATH];
     desktop_entry_path(p, sizeof p);
-    snprintf(want, sizeof want, "%s/applications/zerolink.desktop", getenv("XDG_DATA_HOME"));
+    snprintf(want, sizeof want, "%s/applications/qso-pat.desktop", getenv("XDG_DATA_HOME"));
     CHECK_STR(p, want);
     char m[ZL_PATH + 64];
     CHECK(desktop_entry_install(m, sizeof m) == 0);
@@ -561,6 +561,90 @@ static void test_desktop(void)
     free(f);
     CHECK(desktop_entry_present());
     CHECK(desktop_entry_remove(m, sizeof m) == 0 && !is_file(p));
+
+    /* ZeroLink's (the old name's) entry is replaced; anyone else's stays */
+    char old[ZL_PATH];
+    snprintf(old, sizeof old, "%s/applications/zerolink.desktop", getenv("XDG_DATA_HOME"));
+    const char *other = "[Desktop Entry]\nName=ZeroLink\nExec=zerolink\n";
+    write_file(old, other, strlen(other), 0644);
+    CHECK(!desktop_old_entry_present());
+    CHECK(desktop_entry_install(m, sizeof m) == 0 && is_file(old)); /* not ours: kept */
+    CHECK(desktop_entry_remove(m, sizeof m) == 0);
+    const char *ours = "[Desktop Entry]\nName=ZeroLink\nExec=/usr/bin/zerolink\nX-ZeroLink-Generated=true\n";
+    write_file(old, ours, strlen(ours), 0644);
+    CHECK(desktop_old_entry_present());
+    CHECK(desktop_entry_install(m, sizeof m) == 0);
+    CHECK(!is_file(old) && is_file(p) && !desktop_old_entry_present());
+    CHECK(desktop_entry_remove(m, sizeof m) == 0);
+}
+
+/* QSO-Pat was called ZeroLink until 0.5.0: its settings and logs move to
+ * the new folders once. Not another app's "zerolink" folder, and never
+ * over folders QSO-Pat already has. */
+static void test_rename_moves(void)
+{
+    current = "ZeroLink folders move";
+    char root[ZL_PATH], cfgh[ZL_PATH], sth[ZL_PATH], p[ZL_PATH];
+    path_join(root, sizeof root, sandbox, "rename");
+    path_join(cfgh, sizeof cfgh, root, "config");
+    path_join(sth, sizeof sth, root, "state");
+    char *was_c = xstrdup(getenv("XDG_CONFIG_HOME")), *was_s = xstrdup(getenv("XDG_STATE_HOME"));
+    setenv("XDG_CONFIG_HOME", cfgh, 1);
+    setenv("XDG_STATE_HOME", sth, 1);
+    const char *ours = "{\"station\": {\"callsign\": \"K1ABC\"}, \"ptt\": {\"method\": \"rigctld\"}}";
+
+    /* ours: both move */
+    snprintf(p, sizeof p, "%s/zerolink", cfgh);
+    mkdirs(p, 0755);
+    snprintf(p, sizeof p, "%s/zerolink/config.json", cfgh);
+    write_file(p, ours, strlen(ours), 0644);
+    snprintf(p, sizeof p, "%s/zerolink/logs", sth);
+    mkdirs(p, 0755);
+    paths_init();
+    snprintf(p, sizeof p, "%s/qso-pat/config.json", cfgh);
+    char *t = read_file(p, NULL);
+    CHECK(t && strstr(t, "K1ABC"));
+    free(t);
+    snprintf(p, sizeof p, "%s/zerolink", cfgh);
+    CHECK(!is_dir(p));
+    snprintf(p, sizeof p, "%s/qso-pat/logs", sth);
+    CHECK(is_dir(p));
+    snprintf(p, sizeof p, "%s/zerolink", sth);
+    CHECK(!is_dir(p));
+
+    /* QSO-Pat's folder exists now: a later old one is left alone */
+    snprintf(p, sizeof p, "%s/zerolink", cfgh);
+    mkdirs(p, 0755);
+    snprintf(p, sizeof p, "%s/zerolink/config.json", cfgh);
+    const char *later = "{\"station\": {\"callsign\": \"N0CALL\"}, \"ptt\": {}}";
+    write_file(p, later, strlen(later), 0644);
+    paths_init();
+    snprintf(p, sizeof p, "%s/qso-pat/config.json", cfgh);
+    t = read_file(p, NULL);
+    CHECK(t && strstr(t, "K1ABC") && !strstr(t, "N0CALL"));
+    free(t);
+    snprintf(p, sizeof p, "%s/zerolink/config.json", cfgh);
+    CHECK(is_file(p));
+
+    /* not ours (the phone app also called ZeroLink): stays */
+    char cfg2[ZL_PATH];
+    path_join(cfg2, sizeof cfg2, root, "config2");
+    setenv("XDG_CONFIG_HOME", cfg2, 1);
+    snprintf(p, sizeof p, "%s/zerolink", cfg2);
+    mkdirs(p, 0755);
+    snprintf(p, sizeof p, "%s/zerolink/config.json", cfg2);
+    const char *theirs = "{\"paired\": [], \"device\": \"x\"}";
+    write_file(p, theirs, strlen(theirs), 0644);
+    paths_init();
+    CHECK(is_file(p));
+    snprintf(p, sizeof p, "%s/qso-pat", cfg2);
+    CHECK(!is_dir(p));
+
+    setenv("XDG_CONFIG_HOME", was_c, 1);
+    setenv("XDG_STATE_HOME", was_s, 1);
+    free(was_c);
+    free(was_s);
+    paths_init();
 }
 
 /* A modem's readiness is read from /proc/net/tcp: connecting to check
@@ -1049,10 +1133,10 @@ static void test_borrow(const char *self)
     CHECK(rc == 0);
     if (rc) fprintf(stderr, "  start: %s\n", msg);
     char *t = read_file(rlog, NULL);
-    CHECK(t && !strcmp(t, "-n Audio3 -a ZeroLink -p 100 -r\n")); /* once: in and out are one card */
+    CHECK(t && !strcmp(t, "-n Audio3 -a QSO-Pat -p 100 -r\n")); /* once: in and out are one card */
     free(t);
     char *log = svc_tail(SVC_ARDOP, 20);
-    CHECK(strstr(log, "[zerolink] sound card 3 (Audio3): borrowed from the sound server until the modem stops\n"));
+    CHECK(strstr(log, "[qso-pat] sound card 3 (Audio3): borrowed from the sound server until the modem stops\n"));
     free(log);
     int pid = svc_pid(SVC_ARDOP);
     svc_stop(SVC_ARDOP, msg, sizeof msg);
@@ -1131,7 +1215,7 @@ static void test_keyboard(void)
     char fifo[ZL_PATH];
     path_join(fifo, sizeof fifo, sandbox, "kbd.fifo");
     CHECK(mkfifo(fifo, 0600) == 0);
-    setenv("ZEROLINK_KEYMAP", "fixtures/tca8418_keypad_m5stack_keymap.map", 1);
+    setenv("QSO_PAT_KEYMAP", "fixtures/tca8418_keypad_m5stack_keymap.map", 1);
     CHECK(kbd_open(fifo) == 1);
     CHECK(kbd_builtin(0));
     int w = open(fifo, O_WRONLY);
@@ -1156,7 +1240,7 @@ static void test_keyboard(void)
     CHECK(!kbd_tick(&hold));
     close(w);
     kbd_close();
-    unsetenv("ZEROLINK_KEYMAP");
+    unsetenv("QSO_PAT_KEYMAP");
 }
 
 /* ---- framebuffer mode ---------------------------------------------- */
@@ -1216,7 +1300,7 @@ static void test_fbfile(void)
     current = "framebuffer file";
     char spec[ZL_PATH + 32];
     snprintf(spec, sizeof spec, "%s/fb.raw:170x320:16", sandbox); /* a portrait panel */
-    setenv("ZEROLINK_FB_FILE", spec, 1);
+    setenv("QSO_PAT_FB_FILE", spec, 1);
     CHECK(fbdev_available());
     fbdev_t fb;
     CHECK(fbdev_open(&fb, "auto") == 0);
@@ -1226,7 +1310,7 @@ static void test_fbfile(void)
     fbdev_fill(&fb, 319, 169, 1, 1, 0x0000ff); /* drawing (319,169) = panel (0,319) */
     CHECK(((uint16_t *)fb.mem)[319 * 170] == 0x001f);
     fbdev_close(&fb);
-    unsetenv("ZEROLINK_FB_FILE");
+    unsetenv("QSO_PAT_FB_FILE");
 }
 
 static int quick_screen(void *arg) { return *(int *)arg; }
@@ -1304,7 +1388,7 @@ static void test_tool_versions(void)
 }
 
 /* Dire Wolf keys the radio through rigctld only if built with Hamlib: with
- * rigctld PTT, ZeroLink starts one that was (a uConsole had a 1.8.2 source
+ * rigctld PTT, QSO-Pat starts one that was (a uConsole had a 1.8.2 source
  * build without it ahead of Debian's 1.7 on PATH), or says why it can't. */
 static void test_direwolf_choice(void)
 {
@@ -1387,19 +1471,19 @@ static void test_fbterm_log(void)
     current = "framebuffer start/end log";
     char spec[ZL_PATH + 32], log[ZL_PATH];
     snprintf(spec, sizeof spec, "%s/fb2.raw:320x170:16", sandbox);
-    setenv("ZEROLINK_FB_FILE", spec, 1);
-    setenv("ZEROLINK_INPUT", "/dev/null", 1);
+    setenv("QSO_PAT_FB_FILE", spec, 1);
+    setenv("QSO_PAT_INPUT", "/dev/null", 1);
     paths_ensure();
-    snprintf(log, sizeof log, "%s/zerolink.log", path_log_dir());
+    snprintf(log, sizeof log, "%s/qso-pat.log", path_log_dir());
     unlink(log);
     int code = 3;
     CHECK(fbterm_run("auto", "auto", quick_screen, &code) == 3);
     char *t = read_file(log, NULL);
-    CHECK(t && strstr(t, "] ZeroLink " ZL_VERSION " started on the framebuffer (auto)\n"));
+    CHECK(t && strstr(t, "] QSO-Pat " ZL_VERSION " started on the framebuffer (auto)\n"));
     CHECK(t && strstr(t, "] ended: the screen closed; exit code 3\n"));
     free(t);
-    unsetenv("ZEROLINK_INPUT");
-    unsetenv("ZEROLINK_FB_FILE");
+    unsetenv("QSO_PAT_INPUT");
+    unsetenv("QSO_PAT_FB_FILE");
 }
 
 /* ---- radios, devices, rigctld ----------------------------------------- */
@@ -1449,7 +1533,7 @@ static void make_devroot(void)
     put_text("alsa-L-capture.txt", "null\n    Discard all samples\npipewire\n    PipeWire Sound Server\n"
                                    "default\n    Default ALSA Output (currently PipeWire Media Server)\n"
                                    "hw:CARD=QMX,DEV=0\n    QMX Transceiver, USB Audio\n");
-    setenv("ZEROLINK_DEVROOT", devroot, 1);
+    setenv("QSO_PAT_DEVROOT", devroot, 1);
 }
 
 static int find_label(const dev_opt_t *o, int n, const char *label)
@@ -1615,7 +1699,7 @@ static void test_unkey(void)
     }
     CHECK(sent);
     char *log = svc_tail(SVC_ARDOP, 10);
-    CHECK(strstr(log, "[zerolink] ardopcf ended (killed by signal 9): PTT off sent to rigctld\n"));
+    CHECK(strstr(log, "[qso-pat] ardopcf ended (killed by signal 9): PTT off sent to rigctld\n"));
     free(log);
     /* sent again at +0.5 s and +1.5 s, PTT found on both times */
     int offs = 0;
@@ -1629,8 +1713,8 @@ static void test_unkey(void)
     CHECK(offs == 3);
     usleep(200000);
     log = svc_tail(SVC_ARDOP, 10);
-    CHECK(strstr(log, "[zerolink] ardopcf: PTT was on again 0.5 s after it ended (a late PTT on): PTT off sent again\n"));
-    CHECK(strstr(log, "[zerolink] ardopcf: PTT was on again 1.5 s after it ended (a late PTT on): PTT off sent again\n"));
+    CHECK(strstr(log, "[qso-pat] ardopcf: PTT was on again 0.5 s after it ended (a late PTT on): PTT off sent again\n"));
+    CHECK(strstr(log, "[qso-pat] ardopcf: PTT was on again 1.5 s after it ended (a late PTT on): PTT off sent again\n"));
     free(log);
 
     /* a Connect's Pat ended (it may have keyed the radio for ARDOP) */
@@ -1657,13 +1741,13 @@ static void test_unkey(void)
     clock_gettime(CLOCK_MONOTONIC, &t0);
     svc_stop_all();
     clock_gettime(CLOCK_MONOTONIC, &t1);
-    /* stopped by ZeroLink: once, and no 1.5 s wait for repeats */
+    /* stopped by QSO-Pat: once, and no 1.5 s wait for repeats */
     CHECK((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000 < 1400);
     char *t = read_file(rlog, NULL);
     CHECK(t && strstr(t, "T 0\n") && !strstr(strstr(t, "T 0\n") + 4, "T 0\n"));
     free(t);
     log = svc_tail(SVC_ARDOP, 10);
-    CHECK(strstr(log, "[zerolink] ardopcf ended (killed by signal 15): PTT off sent to rigctld\n"));
+    CHECK(strstr(log, "[qso-pat] ardopcf ended (killed by signal 15): PTT off sent to rigctld\n"));
     free(log);
     CHECK(svc_keepers() == 0);
     CHECK(zombie_children() == 0);
@@ -1762,7 +1846,7 @@ static void test_rig(void)
     CHECK(svc_pid(SVC_RIG) == 0);
     unsetenv("FAKE_RIG_DEAD_MODEL");
 
-    /* Hamlib 4.5.5 lists no QMX model: ZeroLink doesn't try 2057 at all (it
+    /* Hamlib 4.5.5 lists no QMX model: QSO-Pat doesn't try 2057 at all (it
      * would answer here, nothing is dead) and uses the TS-480 backend. */
     setenv("FAKE_HAMLIB_MODELS", "1 2 1020 2028 3087 3088", 1);
     setenv("FAKE_HAMLIB_VERSION", "4.5.5", 1);
@@ -1782,7 +1866,7 @@ static void test_rig(void)
     free(log);
     svc_stop(SVC_RIG, msg, sizeof msg);
 
-    /* After `zerolink install hamlib-latest`: 4.7.2 has both models, and the
+    /* After `qso-pat install hamlib-latest`: 4.7.2 has both models, and the
      * QMX goes back from the saved TS-480 fallback to its own model. */
     setenv("FAKE_HAMLIB_MODELS", "1 2 1020 2028 2057 3087 3088 3091", 1);
     setenv("FAKE_HAMLIB_VERSION", "4.6.2", 1);
@@ -1918,7 +2002,7 @@ static void test_hamlib(void)
     CHECK(version_cmp("4.7.2~rc1", "4.7.2") == 0);
     CHECK(version_cmp("5.0", "4.7.2") > 0);
 
-    /* The installer script and ZeroLink agree on the version and models. */
+    /* The installer script and QSO-Pat agree on the version and models. */
     char *env = read_file("../scripts/versions.env", NULL);
     CHECK(env != NULL);
     if (env) {
@@ -1944,7 +2028,7 @@ static void test_hamlib(void)
         char want[64];
         snprintf(want, sizeof want, "\"version\": \"%.*s\"", (int)strcspn(ZL_VERSION, "~+-"), ZL_VERSION);
         CONTAINS(ab, want);
-        CONTAINS(ab, "\"package_name\": \"zerolink\"");
+        CONTAINS(ab, "\"package_name\": \"qso-pat\"");
         free(ab);
     }
     CHECK(component_by_key("hamlib-latest") >= 0);
@@ -2059,7 +2143,7 @@ static void test_report(void)
         snprintf(p, sizeof p, "%s/%s", dir, COMPONENTS[a].script);
         const char *sh = "echo building ardopcf\necho 'cc: fatal error: Killed signal terminated program cc1' >&2\nexit 2\n";
         write_file(p, sh, strlen(sh), 0755);
-        setenv("ZEROLINK_SCRIPTS", dir, 1);
+        setenv("QSO_PAT_SCRIPTS", dir, 1);
         paths_init();
         const char *k[] = {"ardop"};
         fflush(stdout);
@@ -2081,7 +2165,7 @@ static void test_report(void)
             CONTAINS(log, "# exit status 2");
         }
         free(log);
-        unsetenv("ZEROLINK_SCRIPTS");
+        unsetenv("QSO_PAT_SCRIPTS");
         paths_init();
 
         config_t c;
@@ -2112,7 +2196,7 @@ int main(int argc, char **argv)
     if (sl <= 0) return 2;
     self[sl] = 0;
 
-    snprintf(sandbox, sizeof sandbox, "%s/zerolink-test-XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
+    snprintf(sandbox, sizeof sandbox, "%s/qso-pat-test-XXXXXX", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
     if (!mkdtemp(sandbox)) {
         perror("mkdtemp");
         return 2;
@@ -2125,8 +2209,8 @@ int main(int argc, char **argv)
         mkdirs(p, 0755);
         setenv(dirs[i][0], p, 1);
     }
-    unsetenv("ZEROLINK_PAT_CONFIG");
-    unsetenv("ZEROLINK_PAT_MBOX");
+    unsetenv("QSO_PAT_PAT_CONFIG");
+    unsetenv("QSO_PAT_PAT_MBOX");
     paths_init();
     paths_ensure();
 
@@ -2141,6 +2225,7 @@ int main(int argc, char **argv)
     test_mixer();
     test_profiles();
     test_desktop();
+    test_rename_moves();
     test_port_listening();
     test_rmslist();
     test_argv();

@@ -1,4 +1,4 @@
-# ZeroLink to-do
+# QSO-Pat to-do
 
 Planned for future builds. Not started yet.
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Install everything ZeroLink uses, or just the named components.
+# Install everything QSO-Pat uses, or just the named components.
 #   usage: install-all.sh [--hamlib-latest] [permissions pat hamlib hamlib-latest ax25 ardop ardop-latest mercury]
 #
 #   hamlib         Debian's Hamlib (rigctld)
 #   hamlib-latest  Hamlib 4.7.2 or newer, with the QMX and X6200 models
 #                  (install-hamlib.sh --latest)
 #   ardop          keeps an installed ardopcf of the shipped version or newer;
-#                  else the one shipped in ZeroLink's package
+#                  else the one shipped in QSO-Pat's package
 #   ardop-latest   build a newer ardopcf from GitHub, if there is one
 #   --hamlib-latest  install hamlib-latest in place of hamlib
 source "$(dirname "$0")/lib/common.sh"

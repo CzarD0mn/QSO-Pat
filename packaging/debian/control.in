@@ -1,4 +1,4 @@
-Package: zerolink
+Package: qso-pat
 Version: @VERSION@
 Architecture: @ARCH@
 Maintainer: @MAINTAINER@
@@ -10,9 +10,9 @@ Section: hamradio
 Priority: optional
 Homepage: https://github.com/CzarD0mn/ZeroLink
 Description: Winlink email over amateur radio, for the CardputerZero
- ZeroLink is a small terminal UI for Pat (the Winlink client for Linux) and
+ QSO-Pat is a small terminal UI for Pat (the Winlink client for Linux) and
  the ARDOP, Mercury and AX.25 soft modems, sized for the M5Stack
  CardputerZero's 320x170 screen. It scales up on an HDMI monitor and also
  runs on the ClockworkPi uConsole.
  .
- Pat, the modems and Hamlib are installed from ZeroLink's Setup screen.
+ Pat, the modems and Hamlib are installed from QSO-Pat's Setup screen.

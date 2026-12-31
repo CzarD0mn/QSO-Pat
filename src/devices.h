@@ -4,7 +4,7 @@
  *
  * Everything is read from /dev/serial/by-id, /dev and /proc/asound under a
  * root directory: "" on a real system, a fake tree in the tests. The
- * ZEROLINK_DEVROOT environment variable sets it (dev_root()). */
+ * QSO_PAT_DEVROOT environment variable sets it (dev_root()). */
 #ifndef ZL_DEVICES_H
 #define ZL_DEVICES_H
 

@@ -42,7 +42,7 @@ int kbd_translate(int code, int builtin, int mods, kbev_t *ev);
 int kbd_is_builtin_name(const char *name);
 
 /* "auto" = every keyboard-like /dev/input/event*, else one device (or a FIFO
- * of struct input_event, for tests). Loads the keymap ($ZEROLINK_KEYMAP or
+ * of struct input_event, for tests). Loads the keymap ($QSO_PAT_KEYMAP or
  * KBD_KEYMAP) first. Returns the number of devices opened. */
 int kbd_open(const char *dev);
 void kbd_close(void);

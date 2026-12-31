@@ -1,11 +1,11 @@
-/* Framebuffer mode: how ZeroLink runs on the CardputerZero.
+/* Framebuffer mode: how QSO-Pat runs on the CardputerZero.
  *
  * Apps started by the CardputerZero launcher get the LCD framebuffer
  * (APPLAUNCH_LINUX_FBDEV_DEVICE) and the keyboard devices, not a terminal.
  * fbterm_run() is a small built-in terminal for that case: it opens the
  * framebuffer (HDMI when a monitor is connected, else the LCD), the evdev
  * keyboards (with the keypad's Sym layer), picks a console font sized for
- * the screen, and runs the normal ZeroLink UI in a pty through libvterm.
+ * the screen, and runs the normal QSO-Pat UI in a pty through libvterm.
  * Plugging in or removing a monitor is noticed within two seconds and the
  * UI re-lays out for the new size, the way QSO-Zero switches layouts.
  *

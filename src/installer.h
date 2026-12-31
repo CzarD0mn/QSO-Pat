@@ -18,7 +18,7 @@ extern const component_t COMPONENTS[COMPONENT_COUNT];
 int component_by_key(const char *key);
 int component_installed(int i); /* 1/0, or -1 for setup steps with no binary */
 
-/* The Hamlib that `zerolink install hamlib-latest` (install-hamlib.sh
+/* The Hamlib that `qso-pat install hamlib-latest` (install-hamlib.sh
  * --latest) installs: this version or newer, and it must have the models of
  * the QRP Labs QMX and Xiegu X6200 profiles. Keep in step with HAMLIB_VERSION
  * and HAMLIB_REQUIRED_MODELS in scripts/versions.env (tests check). */

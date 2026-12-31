@@ -55,7 +55,7 @@ char *about_text(void)
     sb_init(&b);
     char s[64];
     about_short(s, sizeof s);
-    sb_printf(&b, "ZeroLink %s\n", s);
+    sb_printf(&b, "QSO-Pat %s\n", s);
     sb_puts(&b, "A pocket Winlink client\n\n");
     sb_puts(&b, ZL_REPO "\n");
     sb_puts(&b, "License: GPL-3.0-or-later\n\n");

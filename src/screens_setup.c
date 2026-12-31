@@ -45,6 +45,18 @@ void install_components(const char *const keys[], int n)
 
 /* ---- doctor -------------------------------------------------------- */
 
+int old_zerolink_installed(void)
+{
+    char *argv[] = {"dpkg-query", "-W", "-f", "${db:Status-Status} ${Homepage}", "zerolink", NULL}, *out = NULL;
+    char *dq = which("dpkg-query");
+    if (!dq) return 0;
+    free(dq);
+    run_capture(argv, NULL, &out, 5000);
+    int r = out && !strcmp(out, "installed https://github.com/CzarD0mn/ZeroLink");
+    free(out);
+    return r;
+}
+
 char *doctor_report(const config_t *c)
 {
     sbuf b;
@@ -64,7 +76,8 @@ char *doctor_report(const config_t *c)
     if (hc == 2) sb_puts(&b, "  Hamlib has the QMX and X6200 models\n");
     else if (hc == 1) sb_printf(&b, "  Hamlib has the QMX and X6200 models (" HAMLIB_LATEST " is newer)\n");
     else if (hc == 0)
-        sb_printf(&b, "  ! Hamlib %s: zerolink install hamlib-latest (Setup) gets " HAMLIB_LATEST "\n", hv);
+        sb_printf(&b, "  ! Hamlib %s: qso-pat install hamlib-latest (Setup) gets " HAMLIB_LATEST "\n", hv);
+    if (old_zerolink_installed()) sb_puts(&b, "  ! " OLD_ZEROLINK_NOTE "\n");
     if (!strcmp(cfg_str(c, "ptt.method", ""), "rigctld")) { /* can Dire Wolf key the radio? */
         strv dw;
         sv_init(&dw);
@@ -86,7 +99,7 @@ char *doctor_report(const config_t *c)
         if (!n) sb_puts(&b, "  none found (/proc/asound)\n");
         char dev[128];
         int ok = audio_device(c, cap, dev, sizeof dev) == 0;
-        sb_printf(&b, "  ZeroLink uses: %s%s\n", ok ? dev : "nothing (auto found no USB sound card)",
+        sb_printf(&b, "  QSO-Pat uses: %s%s\n", ok ? dev : "nothing (auto found no USB sound card)",
                   ok && !dev_audio_present(dev_root(), dev, cap) ? "  ! not plugged in" : "");
     }
     strv ports;
@@ -507,8 +520,8 @@ static void e_menu(screen_t *s)
     char p[ZL_PATH], m[ZL_PATH + 64];
     desktop_entry_path(p, sizeof p);
     int have = is_file(p);
-    if (!ui_confirm(have ? "Remove ZeroLink from the desktop's application menu?"
-                         : "Add ZeroLink to the desktop's application menu (opens in a terminal window)?",
+    if (!ui_confirm(have ? "Remove QSO-Pat from the desktop's application menu?"
+                         : "Add QSO-Pat to the desktop's application menu (opens in a terminal window)?",
                     "Menu entry"))
         return;
     if (have) desktop_entry_remove(m, sizeof m);
@@ -869,14 +882,14 @@ static void e_rig(screen_t *s)
     if (hamlib_has_model(r->model) == 0) {
         char *v = tool_version("rigctld");
         if (r->fallback)
-            snprintf(hl, sizeof hl, "\n\nYour Hamlib (%s) has no model %d, so ZeroLink uses %d until you install Hamlib "
+            snprintf(hl, sizeof hl, "\n\nYour Hamlib (%s) has no model %d, so QSO-Pat uses %d until you install Hamlib "
                      HAMLIB_LATEST ": Setup -> Hamlib " HAMLIB_LATEST " (latest).", v ? v : "?", r->model, r->fallback);
         else
             snprintf(hl, sizeof hl, "\n\nYour Hamlib (%s) has no model %d. Install Hamlib " HAMLIB_LATEST
                      ": Setup -> Hamlib " HAMLIB_LATEST " (latest).", v ? v : "?", r->model);
         free(v);
     }
-    char *m = xasprintf("%s\n\nZeroLink set: Hamlib model %d, CAT %d baud, PTT over CAT, CAT port and sound card on "
+    char *m = xasprintf("%s\n\nQSO-Pat set: Hamlib model %d, CAT %d baud, PTT over CAT, CAT port and sound card on "
                         "auto, and %s mode before HF connects.%s\n\nModems -> Rig control -> Test radio checks it.",
                         r->notes, r->model, r->baud, strcmp(r->data_mode, "USB") ? "USB-D (data)" : "USB", hl);
     ui_message(m, r->name);
@@ -959,7 +972,7 @@ static void e_about(screen_t *s)
     (void)s;
     ui_notify("Checking...");
     ui_redraw();
-    ui_push(textview_new("About ZeroLink", about_text()));
+    ui_push(textview_new("About QSO-Pat", about_text()));
     ui_notify("%s", "");
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the ZeroLink .deb, but only after every check has passed.
+# Build the QSO-Pat .deb, but only after every check has passed.
 #
 #   packaging/build-deb.sh test        test build:        0.5.0~git20261208.1624.d65fc83
 #   packaging/build-deb.sh rc [N]      release candidate: 0.5.0~rcN (default: one past the v0.2.0-rc* tags)
@@ -13,7 +13,7 @@
 # test build and the release replaces its candidates. The base version is
 # VERSION in the Makefile (and "version" in app-builder.json).
 #
-# ZeroLink targets ARM devices only (the CardputerZero and the uConsole), so
+# QSO-Pat targets ARM devices only (the CardputerZero and the uConsole), so
 # packages are arm64 and are built on an arm64 Debian 13 machine.
 #
 # The gate. Any failure stops here and no .deb is written:
@@ -28,7 +28,7 @@
 #      policy scripts (required online for rc / release)
 # Building needs: build-essential pkg-config dpkg-dev libncurses-dev
 # libcjson-dev libvterm-dev zlib1g-dev libasound2-dev git shellcheck valgrind
-# python3, and the network (ardopcf's source; ZEROLINK_ARDOP_SRC=<checkout>
+# python3, and the network (ardopcf's source; QSO_PAT_ARDOP_SRC=<checkout>
 # uses a local one).
 set -euo pipefail
 
@@ -106,7 +106,7 @@ case "$channel" in
     fi
     ;;
 esac
-name="zerolink_${debver}_${arch}.deb"
+name="qso-pat_${debver}_${arch}.deb"
 say "Building $name ($channel) from ${commit}${dirty:+ with uncommitted changes}"
 
 work=$(mktemp -d)
@@ -117,11 +117,11 @@ mk=(make VERSION="$debver" EXTRA_CFLAGS=-Werror CHANNEL="$channel" COMMIT="$comm
 # 2. build, warnings as errors
 say "[2/7] Compiling with -Werror"
 make clean >/dev/null
-"${mk[@]}" -j"$(nproc)" all build/test_zerolink >"$work/build.log" 2>&1 || { tail -30 "$work/build.log"; fail "the build failed"; }
+"${mk[@]}" -j"$(nproc)" all build/test_qso-pat >"$work/build.log" 2>&1 || { tail -30 "$work/build.log"; fail "the build failed"; }
 
 # 3. unit tests
 say "[3/7] Unit tests"
-if ! (cd tests && ../build/test_zerolink) >"$work/test.log" 2>&1; then
+if ! (cd tests && ../build/test_qso-pat) >"$work/test.log" 2>&1; then
   tail -30 "$work/test.log"; fail "unit tests failed"
 fi
 summary=$(grep -E '^[0-9]+ checks, [0-9]+ failed$' "$work/test.log" | tail -1)
@@ -140,7 +140,7 @@ if [[ $novg -eq 1 ]]; then
 else
   say "[5/7] Unit tests under valgrind"
   if ! (cd tests && valgrind -q --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=9 \
-        ../build/test_zerolink) >"$work/valgrind.log" 2>&1; then
+        ../build/test_qso-pat) >"$work/valgrind.log" 2>&1; then
     tail -40 "$work/valgrind.log"; fail "valgrind found memory errors or leaks"
   fi
   vg="clean"
@@ -151,7 +151,7 @@ say "[6/7] Packaging"
 stage="$work/root"
 "${mk[@]}" install DESTDIR="$stage" PREFIX=/usr APPLAUNCH=/usr/share/APPLaunch FREEDESKTOP=0 >"$work/install.log" 2>&1 \
   || { cat "$work/install.log"; fail "make install failed"; }
-doc="$stage/usr/share/doc/zerolink"
+doc="$stage/usr/share/doc/qso-pat"
 install -D -m 644 packaging/debian/copyright "$doc/copyright"
 
 # The package carries a prebuilt ardopcf, built here from the pinned commit:
@@ -161,8 +161,8 @@ install -D -m 644 packaging/debian/copyright "$doc/copyright"
 source scripts/versions.env
 say "      prebuilt ardopcf $ARDOP_REF"
 asrc="$work/ardop"
-if [[ -n "${ZEROLINK_ARDOP_SRC:-}" ]]; then
-  cp -a "$ZEROLINK_ARDOP_SRC" "$asrc"
+if [[ -n "${QSO_PAT_ARDOP_SRC:-}" ]]; then
+  cp -a "$QSO_PAT_ARDOP_SRC" "$asrc"
 else
   git clone --quiet --depth 1 --branch "$ARDOP_REF" "$ARDOP_REPO" "$asrc" >"$work/ardop.log" 2>&1 \
     || { cat "$work/ardop.log"; fail "could not download ardopcf $ARDOP_REF from $ARDOP_REPO"; }
@@ -175,7 +175,7 @@ make -C "$asrc" -j"$(nproc)" CFLAGS="$ARDOP_CFLAGS" >>"$work/ardop.log" 2>&1 \
   || { tail -30 "$work/ardop.log"; fail "ardopcf $ARDOP_REF did not build"; }
 "$asrc/ardopcf" -h 2>&1 | grep -q "Version $ARDOP_REF" \
   || fail "the ardopcf built from $ARDOP_REF does not report Version $ARDOP_REF"
-install -D -s -m 755 "$asrc/ardopcf" "$stage/usr/lib/zerolink/ardopcf"
+install -D -s -m 755 "$asrc/ardopcf" "$stage/usr/lib/qso-pat/ardopcf"
 adoc="$doc/ardopcf"
 install -D -m 644 "$asrc/LICENSE" "$adoc/LICENSE"
 install -m 644 "$asrc/lib/hid/LICENSE.txt" "$adoc/LICENSE.hidapi"
@@ -185,11 +185,11 @@ sed -n '1,/\*\//p' "$asrc/lib/rawhid/rawhid.c" >"$adoc/LICENSE.rawhid"
 grep -q 'PJRC' "$adoc/LICENSE.rawhid" || fail "rawhid.c's license header was not found"
 chmod 644 "$adoc/LICENSE.rawhid"
 gzip -9n <README.md >"$doc/README.md.gz"
-maint="${ZEROLINK_MAINTAINER:-$(grep -v '^#' packaging/debian/maintainer | sed '/^$/d' | head -1)}"
+maint="${QSO_PAT_MAINTAINER:-$(grep -v '^#' packaging/debian/maintainer | sed '/^$/d' | head -1)}"
 stamp=$(if [[ $git_ok -eq 1 ]]; then git log -1 --format=%ct; else date +%s; fi)
 subject=$(if [[ $git_ok -eq 1 ]]; then git log -1 --format=%s; else echo "local build"; fi)
 {
-  echo "zerolink ($debver) unstable; urgency=medium"
+  echo "qso-pat ($debver) unstable; urgency=medium"
   echo
   echo "  * ${channel} build of ${commit}${dirty:+ (uncommitted changes)}: ${subject}"
   echo
@@ -198,14 +198,14 @@ subject=$(if [[ $git_ok -eq 1 ]]; then git log -1 --format=%s; else echo "local 
 chmod 644 "$doc"/*.gz
 
 mkdir -p "$work/shlibs/debian" "$stage/DEBIAN"
-printf 'Source: zerolink\n\nPackage: zerolink\nArchitecture: any\n' >"$work/shlibs/debian/control"
-deps=$(cd "$work/shlibs" && dpkg-shlibdeps -O -e"$stage/usr/bin/zerolink" -e"$stage/usr/lib/zerolink/ardopcf" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+printf 'Source: qso-pat\n\nPackage: qso-pat\nArchitecture: any\n' >"$work/shlibs/debian/control"
+deps=$(cd "$work/shlibs" && dpkg-shlibdeps -O -e"$stage/usr/bin/qso-pat" -e"$stage/usr/lib/qso-pat/ardopcf" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 [[ -n "$deps" ]] || fail "dpkg-shlibdeps found no dependencies"
 [[ "$deps" == *libasound2* ]] || fail "the package must depend on libasound2 (the prebuilt ardopcf needs it): $deps"
 # libvterm is built in (Makefile VTERM_STATIC): devices that can't install
 # libvterm0 must still be able to install the package.
-if [[ "$deps" == *libvterm* ]] || objdump -p "$stage/usr/bin/zerolink" 2>/dev/null | grep -q 'NEEDED.*libvterm'; then
-  fail "zerolink needs libvterm0 at run time; it must be linked statically (VTERM_STATIC=1)"
+if [[ "$deps" == *libvterm* ]] || objdump -p "$stage/usr/bin/qso-pat" 2>/dev/null | grep -q 'NEEDED.*libvterm'; then
+  fail "qso-pat needs libvterm0 at run time; it must be linked statically (VTERM_STATIC=1)"
 fi
 size=$(du -sk --apparent-size "$stage" | cut -f1)
 sed -e "s|@VERSION@|$debver|" -e "s|@ARCH@|$arch|" -e "s|@MAINTAINER@|$maint|" -e "s|@SIZE@|$size|" \
@@ -217,36 +217,36 @@ SOURCE_DATE_EPOCH=$stamp dpkg-deb --root-owner-group -Zxz --build "$stage" "$wor
 
 x="$work/extract"
 dpkg-deb -x "$work/$name" "$x"
-got=$("$x/usr/bin/zerolink" version)
-[[ "$got" == "ZeroLink $debver" ]] || fail "packaged binary says '$got', expected 'ZeroLink $debver'"
-about=$("$x/usr/bin/zerolink" about) || fail "the packaged 'zerolink about' failed"
+got=$("$x/usr/bin/qso-pat" version)
+[[ "$got" == "QSO-Pat $debver" ]] || fail "packaged binary says '$got', expected 'QSO-Pat $debver'"
+about=$("$x/usr/bin/qso-pat" about) || fail "the packaged 'qso-pat about' failed"
 for want in "  $debver" "  commit $commit${dirty:+-dirty}" "  built  $built"; do
   grep -qxF -- "$want" <<<"$about" || { echo "$about"; fail "the About text has no line '$want'"; }
 done
 case "$channel" in test) want="test build" ;; rc) want="release candidate" ;; *) want="release" ;; esac
-[[ "${about%%$'\n'*}" == "ZeroLink $base, $want" ]] || { echo "$about"; fail "the About text does not say '$want'"; }
-"$x/usr/lib/zerolink/ardopcf" -h 2>&1 | grep -q "Version $ARDOP_REF" \
+[[ "${about%%$'\n'*}" == "QSO-Pat $base, $want" ]] || { echo "$about"; fail "the About text does not say '$want'"; }
+"$x/usr/lib/qso-pat/ardopcf" -h 2>&1 | grep -q "Version $ARDOP_REF" \
   || fail "the packaged ardopcf does not report Version $ARDOP_REF"
-[[ -f "$x/usr/share/doc/zerolink/ardopcf/LICENSE" ]] || fail "the packaged ardopcf has no license file"
-for s in "$x"/usr/share/zerolink/scripts/*.sh "$x"/usr/share/zerolink/scripts/lib/*.sh; do
+[[ -f "$x/usr/share/doc/qso-pat/ardopcf/LICENSE" ]] || fail "the packaged ardopcf has no license file"
+for s in "$x"/usr/share/qso-pat/scripts/*.sh "$x"/usr/share/qso-pat/scripts/lib/*.sh; do
   bash -n "$s" || fail "bad shell syntax in the packaged $(basename "$s")"
 done
 mkdir -p "$work/home"
 set +e
 HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_STATE_HOME="$work/home/.state" \
-  XDG_DATA_HOME="$work/home/.data" "$x/usr/bin/zerolink" doctor >"$work/doctor.log" 2>&1
+  XDG_DATA_HOME="$work/home/.data" "$x/usr/bin/qso-pat" doctor >"$work/doctor.log" 2>&1
 rc=$?
 set -e
-[[ $rc -le 1 ]] || { cat "$work/doctor.log"; fail "the packaged 'zerolink doctor' crashed (exit $rc)"; }
-grep -qx "Scripts: $x/usr/share/zerolink/scripts" "$work/doctor.log" \
-  || { cat "$work/doctor.log"; fail "the packaged binary does not find its scripts in /usr/share/zerolink"; }
-grep -qx 'Exec=/usr/bin/zerolink' "$x/usr/share/APPLaunch/applications/zerolink.desktop" \
-  || fail "the launcher entry does not run /usr/bin/zerolink"
+[[ $rc -le 1 ]] || { cat "$work/doctor.log"; fail "the packaged 'qso-pat doctor' crashed (exit $rc)"; }
+grep -qx "Scripts: $x/usr/share/qso-pat/scripts" "$work/doctor.log" \
+  || { cat "$work/doctor.log"; fail "the packaged binary does not find its scripts in /usr/share/qso-pat"; }
+grep -qx 'Exec=/usr/bin/qso-pat' "$x/usr/share/APPLaunch/applications/qso-pat.desktop" \
+  || fail "the launcher entry does not run /usr/bin/qso-pat"
 HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" XDG_STATE_HOME="$work/home/.state" \
-  XDG_DATA_HOME="$work/home/.data" "$x/usr/bin/zerolink" desktop >"$work/desktop.log" 2>&1 \
-  || { cat "$work/desktop.log"; fail "the packaged 'zerolink desktop' failed"; }
-grep -qx "Icon=$x/usr/share/zerolink/zerolink.png" "$work/home/.data/applications/zerolink.desktop" \
-  || fail "the desktop menu entry does not use the packaged icon (/usr/share/zerolink/zerolink.png)"
+  XDG_DATA_HOME="$work/home/.data" "$x/usr/bin/qso-pat" desktop >"$work/desktop.log" 2>&1 \
+  || { cat "$work/desktop.log"; fail "the packaged 'qso-pat desktop' failed"; }
+grep -qx "Icon=$x/usr/share/qso-pat/qso-pat.png" "$work/home/.data/applications/qso-pat.desktop" \
+  || fail "the desktop menu entry does not use the packaged icon (/usr/share/qso-pat/qso-pat.png)"
 
 # 7. store rules
 say "[7/7] CardputerZero store checks"
@@ -270,7 +270,7 @@ mv "$work/$name" "$out/$name"
   echo "warnings:  none (-Werror)"
   echo "shellcheck: ok"
   echo "valgrind:  $vg"
-  echo "ardopcf:   $ARDOP_REF (commit ${ARDOP_COMMIT:0:12}), prebuilt (usr/lib/zerolink/ardopcf)"
+  echo "ardopcf:   $ARDOP_REF (commit ${ARDOP_COMMIT:0:12}), prebuilt (usr/lib/qso-pat/ardopcf)"
   echo "smoke:     version, about, scripts, doctor, launcher entry, ardopcf"
   echo "store:     $(tail -1 "$work/store.log")"
   echo "sha256:    $(cut -d' ' -f1 "$out/$name.sha256")"

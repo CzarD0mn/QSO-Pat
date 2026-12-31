@@ -4,9 +4,9 @@
 #define ZL_PATHS_H
 
 void paths_init(void);
-const char *path_config_dir(void);  /* ~/.config/zerolink */
-const char *path_config_file(void); /* ~/.config/zerolink/config.json */
-const char *path_state_dir(void);   /* ~/.local/state/zerolink */
+const char *path_config_dir(void);  /* ~/.config/qso-pat */
+const char *path_config_file(void); /* ~/.config/qso-pat/config.json */
+const char *path_state_dir(void);   /* ~/.local/state/qso-pat */
 const char *path_log_dir(void);
 const char *path_run_dir(void);
 const char *path_pat_config(void);  /* ~/.config/pat/config.json */

@@ -2,7 +2,7 @@
  *
  * The modems can't answer that. ardopcf and Mercury have energy detectors,
  * which voice trips as easily as data, and Dire Wolf only notices packet.
- * So ZeroLink listens itself, before the modem opens the sound card, and
+ * So QSO-Pat listens itself, before the modem opens the sound card, and
  * tells data from voice by how the sound behaves:
  *
  *   data    a level that stays put while it is on (FSK, PSK, OFDM), or a

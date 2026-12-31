@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build and install ZeroLink on the CardputerZero (Debian 13 "trixie") or the
-# uConsole. ZeroLink is for ARM devices only (arm64, or armhf).
+# Build and install QSO-Pat on the CardputerZero (Debian 13 "trixie") or the
+# uConsole. QSO-Pat is for ARM devices only (arm64, or armhf).
 #
 #   sudo ./install.sh              build, then install to /usr/local
 #   sudo ./install.sh --all        also install Pat + all modems (= Setup > Install everything)
@@ -8,10 +8,10 @@
 #                                  also install Hamlib 4.7.2+ (QMX + X6200 models) from
 #                                  Debian backports, or built from source if no repo has it;
 #                                  with --all, in place of Debian's Hamlib
-#   sudo ./install.sh --uninstall  remove ZeroLink (Pat, modems and settings stay)
+#   sudo ./install.sh --uninstall  remove QSO-Pat (Pat, modems and settings stay)
 #   PREFIX=/usr sudo -E ./install.sh
 #
-# ZeroLink is C (ncursesw, cJSON, libvterm, zlib). Building needs a compiler
+# QSO-Pat is C (ncursesw, cJSON, libvterm, zlib). Building needs a compiler
 # and the -dev packages; it takes about a minute on the CM0.
 #
 # On the CardputerZero (detected by its launcher or keypad keymap) this also
@@ -37,25 +37,25 @@ for a in "$@"; do
   esac
 done
 
-# A ZeroLink installed from the .deb (or the CardputerZero store) owns the
+# A QSO-Pat installed from the .deb (or the CardputerZero store) owns the
 # launcher entry; a source install on top would fight with it.
-if [[ $mode == install ]] && dpkg-query -W -f='${Status}' zerolink 2>/dev/null | grep -q "install ok installed"; then
-  echo "ZeroLink $(dpkg-query -W -f='${Version}' zerolink) is installed as a Debian package." >&2
-  echo "Install a newer .deb instead (make deb), or remove the package first: sudo apt remove zerolink" >&2
+if [[ $mode == install ]] && dpkg-query -W -f='${Status}' qso-pat 2>/dev/null | grep -q "install ok installed"; then
+  echo "QSO-Pat $(dpkg-query -W -f='${Version}' qso-pat) is installed as a Debian package." >&2
+  echo "Install a newer .deb instead (make deb), or remove the package first: sudo apt remove qso-pat" >&2
   exit 1
 fi
 
 case "$(dpkg --print-architecture 2>/dev/null)" in
   arm64|armhf) ;;
   *) [[ $mode == uninstall ]] || {
-       echo "ZeroLink is for ARM devices (CardputerZero, uConsole); this machine is $(dpkg --print-architecture 2>/dev/null || uname -m)." >&2
+       echo "QSO-Pat is for ARM devices (CardputerZero, uConsole); this machine is $(dpkg --print-architecture 2>/dev/null || uname -m)." >&2
        exit 1
      } ;;
 esac
 
 if [[ $mode == uninstall ]]; then
   make -C "$here" PREFIX="$prefix" uninstall
-  echo "ZeroLink removed. Pat, the modems and your settings (~/.config/zerolink) were left in place."
+  echo "QSO-Pat removed. Pat, the modems and your settings (~/.config/qso-pat) were left in place."
   exit 0
 fi
 
@@ -85,7 +85,7 @@ echo "==> Installing to $prefix"
 make -C "$here" PREFIX="$prefix" install
 
 if is_cardputer; then
-  # The launcher starts ZeroLink without a terminal: it draws on the
+  # The launcher starts QSO-Pat without a terminal: it draws on the
   # framebuffer (video) and reads the keypad (input) itself.
   u="${SUDO_USER:-}"
   if [[ -n "$u" && "$u" != root ]]; then
@@ -96,11 +96,11 @@ if is_cardputer; then
     done
   fi
   if systemctl list-unit-files APPLaunch.service >/dev/null 2>&1; then
-    systemctl restart APPLaunch.service || true   # show ZeroLink in the launcher now
+    systemctl restart APPLaunch.service || true   # show QSO-Pat in the launcher now
   fi
 fi
 
-scripts="$prefix/share/zerolink/scripts"
+scripts="$prefix/share/qso-pat/scripts"
 if [[ $with_all -eq 1 && $hamlib_latest -eq 1 ]]; then
   bash "$scripts/install-all.sh" --hamlib-latest
 elif [[ $with_all -eq 1 ]]; then
@@ -111,8 +111,8 @@ fi
 
 echo
 if is_cardputer; then
-  echo "Open ZeroLink from the launcher (hold esc for a second to exit),"
-  echo "or run 'zerolink' over SSH / on the console."
+  echo "Open QSO-Pat from the launcher (hold esc for a second to exit),"
+  echo "or run 'qso-pat' over SSH / on the console."
 else
-  echo "Run 'zerolink' to start (or 'zerolink --demo' to look around first)."
+  echo "Run 'qso-pat' to start (or 'qso-pat --demo' to look around first)."
 fi

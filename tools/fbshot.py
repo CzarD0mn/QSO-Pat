@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Screenshots of ZeroLink's framebuffer mode, without hardware: runs
-`build/zerolink --fb --demo` on a file framebuffer and types on a fake keypad
+"""Screenshots of QSO-Pat's framebuffer mode, without hardware: runs
+`build/qso-pat --fb --demo` on a file framebuffer and types on a fake keypad
 (a FIFO of evdev events, with the CardputerZero keymap from tests/fixtures).
 
 usage: tools/fbshot.py OUTDIR WxH 'step step ...'   (needs python3-pil)
@@ -24,12 +24,12 @@ fb = os.path.join(out, "fb.raw"); fifo = os.path.join(out, "kbd.fifo")
 for p in (fb, fifo):
     if os.path.exists(p): os.unlink(p)
 os.mkfifo(fifo)
-env = dict(os.environ, ZEROLINK_FB_FILE=f"{fb}:{w}x{h}:{BPP}", ZEROLINK_INPUT=fifo,
-           ZEROLINK_KEYMAP=os.path.abspath("tests/fixtures/tca8418_keypad_m5stack_keymap.map"))
+env = dict(os.environ, QSO_PAT_FB_FILE=f"{fb}:{w}x{h}:{BPP}", QSO_PAT_INPUT=fifo,
+           QSO_PAT_KEYMAP=os.path.abspath("tests/fixtures/tca8418_keypad_m5stack_keymap.map"))
 env.pop("TERM", None)
 extra = os.environ.get("FB_ARGS", "--demo").split()
 log = open(os.path.join(out, "log.txt"), "w")
-proc = subprocess.Popen([os.environ.get("ZEROLINK_BIN", "build/zerolink"), "--fb"] + extra, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+proc = subprocess.Popen([os.environ.get("QSO_PAT_BIN", "build/qso-pat"), "--fb"] + extra, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                         env=env, start_new_session=True)
 kb = open(fifo, "wb", buffering=0)
 CODES = dict(ESC=1, BKSP=14, TAB=15, ENTER=28, LCTRL=29, LSHIFT=42, SPACE=57, UP=103, PGUP=104, LEFT=105,
@@ -49,7 +49,7 @@ def shot(name):
     scale = int(os.environ.get("FBSHOT_SCALE", "3" if max(w, h) <= 480 else "1"))
     img = img.resize((w * scale, h * scale), Image.NEAREST)
     img.save(os.path.join(out, name + ".png"))
-    if h > w:  # ZeroLink draws a portrait panel rotated 90 degrees clockwise
+    if h > w:  # QSO-Pat draws a portrait panel rotated 90 degrees clockwise
         img.transpose(Image.Transpose.ROTATE_90).save(os.path.join(out, name + "-view.png"))
 time.sleep(1.5)
 for s in steps:

@@ -2,7 +2,7 @@
 /* Serial port and sound device discovery. Adapted from QSO-Zero's
  * core/devices.c (GPL-3.0-or-later): the by-id CAT port scoring and the
  * /proc/asound parsing are QSO-Zero's; scan filters and software devices
- * are ZeroLink's. */
+ * are QSO-Pat's. */
 #include "devices.h"
 
 #include <dirent.h>
@@ -15,7 +15,7 @@
 
 const char *dev_root(void)
 {
-    const char *r = getenv("ZEROLINK_DEVROOT");
+    const char *r = getenv("QSO_PAT_DEVROOT");
     return r ? r : "";
 }
 

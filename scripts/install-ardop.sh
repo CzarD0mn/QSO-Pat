@@ -5,7 +5,7 @@
 #   (default)   for Install all: keep an installed ardopcf of the shipped
 #               version or newer; else the prebuilt one (or build the
 #               shipped version here if the package has none)
-#   --prebuilt  the ardopcf ZeroLink's package carries (ARDOP_REF, built by
+#   --prebuilt  the ardopcf QSO-Pat's package carries (ARDOP_REF, built by
 #               packaging/build-deb.sh from ARDOP_COMMIT): ready in seconds
 #   --latest    if GitHub has an ardopcf release newer than ARDOP_REF, build
 #               it here (the CardputerZero may run out of memory)
@@ -32,7 +32,7 @@ version_ge() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$2" ]
 
 installed=""
 if command -v ardopcf >/dev/null; then installed=$(ardop_version "$(command -v ardopcf)"); fi
-prebuilt="${ZL_PREBUILT_ARDOP:-/usr/lib/zerolink/ardopcf}"
+prebuilt="${ZL_PREBUILT_ARDOP:-/usr/lib/qso-pat/ardopcf}"
 
 if [[ $how == auto ]]; then
   if [[ -n "$installed" && $force -eq 0 ]] && version_ge "$installed" "$ARDOP_REF"; then
@@ -42,7 +42,7 @@ if [[ $how == auto ]]; then
   if [[ -x "$prebuilt" ]]; then
     how=prebuilt
   else
-    warn "No prebuilt ardopcf at $prebuilt (ZeroLink not installed from its package?): building $ARDOP_REF here."
+    warn "No prebuilt ardopcf at $prebuilt (QSO-Pat not installed from its package?): building $ARDOP_REF here."
     how=source
   fi
 fi
@@ -69,19 +69,19 @@ if [[ $how == latest ]]; then
     say "ardopcf $newest, the newest on GitHub, is already installed"
     exit 0
   fi
-  say "ardopcf $newest is on GitHub (newer than the shipped $ARDOP_REF): building it. Not tested with ZeroLink."
+  say "ardopcf $newest is on GitHub (newer than the shipped $ARDOP_REF): building it. Not tested with QSO-Pat."
   build_ref="$newest"; how=source
 fi
 
 if [[ $how == prebuilt ]]; then
-  [[ -x "$prebuilt" ]] || die "No prebuilt ardopcf at $prebuilt: install ZeroLink's package, or build one (--source)."
+  [[ -x "$prebuilt" ]] || die "No prebuilt ardopcf at $prebuilt: install QSO-Pat's package, or build one (--source)."
   [[ "$(ardop_version "$prebuilt")" == "$ARDOP_REF" ]] \
     || die "The prebuilt ardopcf is not version $ARDOP_REF: $("$prebuilt" -h 2>&1 | head -1)"
   apt_install alsa-utils
   say "Installing the prebuilt ardopcf $ARDOP_REF${installed:+ in place of $installed} (nothing to compile)"
   install -D -m 755 "$prebuilt" "$ZL_PREFIX/bin/ardopcf"
   rm -rf "$ZL_PREFIX/share/doc/ardopcf"; mkdir -p "$ZL_PREFIX/share/doc/ardopcf"
-  cp -r /usr/share/doc/zerolink/ardopcf/. "$ZL_PREFIX/share/doc/ardopcf/" 2>/dev/null || true
+  cp -r /usr/share/doc/qso-pat/ardopcf/. "$ZL_PREFIX/share/doc/ardopcf/" 2>/dev/null || true
 else
   is_cardputer && warn "Building ardopcf on a CardputerZero can run it out of memory; the prebuilt ardopcf is the safer choice."
   apt_install build-essential git ca-certificates libasound2-dev alsa-utils

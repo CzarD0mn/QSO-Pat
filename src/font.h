@@ -22,7 +22,7 @@ typedef struct {
 #define FONT_SIZE_COUNT 4
 extern const char *const FONT_SIZE_NAMES[FONT_SIZE_COUNT];
 
-/* Load the Terminus font of that size from $ZEROLINK_FONT_DIR or
+/* Load the Terminus font of that size from $QSO_PAT_FONT_DIR or
  * /usr/share/consolefonts. 0 ok, -1 not found. */
 int font_load_size(font_t *f, const char *size);
 int font_load_file(font_t *f, const char *path);

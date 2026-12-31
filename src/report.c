@@ -1,4 +1,4 @@
-/* `zerolink report`: one text file with what's needed to find a problem
+/* `qso-pat report`: one text file with what's needed to find a problem
  * (versions, the device, doctor, settings, the install and modem logs), to
  * send to whoever helps. Passwords are left out. */
 #define _GNU_SOURCE
@@ -110,7 +110,7 @@ char *report_build(const config_t *c, const char *doctor)
     char when[40];
     time_t now = time(NULL);
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S %Z", localtime(&now));
-    sb_printf(&b, "ZeroLink %s problem report, %s\n", ZL_VERSION, when);
+    sb_printf(&b, "QSO-Pat %s problem report, %s\n", ZL_VERSION, when);
     sb_puts(&b, "Passwords are left out. Settings and logs show your callsign.\n");
 
     section(&b, "device");
@@ -120,11 +120,11 @@ char *report_build(const config_t *c, const char *doctor)
     run(&b, "dpkg --print-architecture");
     run(&b, "free -m");
     run(&b, "df -h / /var/cache /tmp");
-    run(&b, "dpkg-query -W -f='${Package} ${Version}\\n' zerolink pat libhamlib-utils direwolf 2>/dev/null");
+    run(&b, "dpkg-query -W -f='${Package} ${Version}\\n' qso-pat pat libhamlib-utils direwolf 2>/dev/null");
     /* A build killed for lack of memory leaves a trace here (may need root). */
     run(&b, "dmesg 2>&1 | grep -iE 'out of memory|oom|killed process|Operation not permitted' | tail -n 20");
 
-    section(&b, "zerolink doctor");
+    section(&b, "qso-pat doctor");
     sb_puts(&b, doctor ? doctor : "(not available)\n");
 
     section(&b, "settings");
@@ -173,7 +173,7 @@ int report_save(const config_t *c, const char *doctor, char *out, size_t n)
     time_t now = time(NULL);
     strftime(when, sizeof when, "%Y%m%d-%H%M%S", localtime(&now));
     const char *home = getenv("HOME");
-    snprintf(out, n, "%s/zerolink-report-%s.txt", home && *home ? home : ".", when);
+    snprintf(out, n, "%s/qso-pat-report-%s.txt", home && *home ? home : ".", when);
     char *r = report_build(c, doctor);
     int rc = write_file(out, r, strlen(r), 0644);
     free(r);

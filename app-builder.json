@@ -1,12 +1,12 @@
 {
-  "package_name": "zerolink",
+  "package_name": "qso-pat",
   "version": "0.5.0",
-  "app_name": "ZeroLink",
-  "bin_name": "zerolink",
+  "app_name": "QSO-Pat",
+  "bin_name": "qso-pat",
   "description": "Winlink email over amateur radio: Pat with the ARDOP, Mercury and AX.25 modems",
   "store": {
     "summary": "Winlink email over ham radio: Pat with ARDOP, Mercury and AX.25 modems",
-    "description": "ZeroLink sends and receives Winlink email over amateur radio. It is a small keyboard-driven UI for Pat, the Winlink client for Linux, and the ARDOP (ardopcf), Mercury and AX.25 (Dire Wolf) soft modems. Read, write and reply to mail, pick a gateway from the RMS list, and connect with one key. Radio profiles for QRP rigs (QRP Labs QMX, Xiegu G90 / X6100 / X6200, Icom IC-705, Yaesu FT-891 / FT-817 / FT-818, Elecraft KX2 / KX3) set up Hamlib CAT control, PTT and the sound card. Pat, the modems and Hamlib are installed from ZeroLink's Setup screen. Needs an amateur radio licence and a Winlink account. Plug in an HDMI monitor for a larger layout.",
+    "description": "QSO-Pat sends and receives Winlink email over amateur radio. It is a small keyboard-driven UI for Pat, the Winlink client for Linux (QSO-Pat is a separate project, not part of Pat), and the ARDOP (ardopcf), Mercury and AX.25 (Dire Wolf) soft modems. Read, write and reply to mail, pick a gateway from the RMS list, and connect with one key. Radio profiles for QRP rigs (QRP Labs QMX, Xiegu G90 / X6100 / X6200, Icom IC-705, Yaesu FT-891 / FT-817 / FT-818, Elecraft KX2 / KX3) set up Hamlib CAT control, PTT and the sound card. Pat, the modems and Hamlib are installed from QSO-Pat's Setup screen. Needs an amateur radio licence and a Winlink account. Plug in an HDMI monitor for a larger layout.",
     "categories": [
       "Radio & Comms"
     ],
@@ -25,7 +25,7 @@
       "github": "CzarD0mn",
       "display_name": "CzarD0mn"
     },
-    "share_code": "ZLNK",
+    "share_code": "QPAT",
     "permissions": {
       "camera": false,
       "microphone": true,
@@ -37,11 +37,11 @@
     },
     "locales": {
       "zh-CN": {
-        "title": "ZeroLink",
+        "title": "QSO-Pat",
         "summary": "通过业余无线电收发 Winlink 邮件：Pat 搭配 ARDOP、Mercury、AX.25 调制解调器"
       },
       "ja": {
-        "title": "ZeroLink",
+        "title": "QSO-Pat",
         "summary": "アマチュア無線で Winlink メール：Pat と ARDOP・Mercury・AX.25 モデム"
       }
     }

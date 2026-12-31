@@ -193,7 +193,7 @@ static int mv_key(screen_t *s, int k)
         } else {
             const char *home = getenv("HOME");
             char dir[ZL_PATH];
-            snprintf(dir, sizeof dir, "%s/zerolink-attachments/%s", home ? home : "/tmp", msg_mid(m));
+            snprintf(dir, sizeof dir, "%s/qso-pat-attachments/%s", home ? home : "/tmp", msg_mid(m));
             int n = msg_save_attachments(m, dir);
             char t[ZL_PATH + 64];
             snprintf(t, sizeof t, "Saved %d file(s) to %s", n, dir);

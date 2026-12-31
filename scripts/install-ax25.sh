@@ -8,7 +8,7 @@ check_os
 apt_install direwolf ax25-tools ax25-apps alsa-utils
 
 # Debian's direwolf package may enable a system service with its own config;
-# ZeroLink runs Dire Wolf itself with a generated config, so keep it off.
+# QSO-Pat runs Dire Wolf itself with a generated config, so keep it off.
 if systemctl list-unit-files direwolf.service >/dev/null 2>&1; then
   systemctl disable --now direwolf.service >/dev/null 2>&1 || true
 fi

@@ -8,17 +8,17 @@
  *   Yaesu FT-817 1020   FT-891 1036   FT-818 1041
  *   Kenwood TS-480 2028   Elecraft KX2 2044   KX3 2045   QRP Labs QMX 2057
  *   Icom IC-705 3085   Xiegu X6100 3087   G90 3088   X6200 3091
- * QMX and X6200 need Hamlib >= 4.6; on older Hamlib ZeroLink falls back to
+ * QMX and X6200 need Hamlib >= 4.6; on older Hamlib QSO-Pat falls back to
  * the TS-480 / X6100 backends, which speak the same protocol.
  *
  * The QMX, QMX+, G90, X6100, X6200, IC-705 and FT-891 entries come from
  * QSO-Zero, where the QMX and the FT-891 + Digirig DR-891 were used on the
  * owner's radios. The FT-817/818 and KX2/KX3 entries are new here, with
- * settings from their manuals; they have not been tried with ZeroLink.
+ * settings from their manuals; they have not been tried with QSO-Pat.
  *
  * RULE FOR EVERY RADIO: Winlink modes run in the radio's DATA / USB-Digital
  * mode. data_mode is "PKTUSB" (Hamlib's name for USB-D / DATA-U / PKT-U).
- * If the radio refuses it, ZeroLink falls back to USB at the widest
+ * If the radio refuses it, QSO-Pat falls back to USB at the widest
  * passband the radio accepts (rig_data_mode() in rigctl.c). Use "USB" here
  * only for a radio known to need it, and say why.
  *
@@ -34,7 +34,7 @@
  */
 static const radio_t RADIOS[] = {
     {"qmx", "QRP Labs QMX / QMX+", 2057, 2028, 115200, "QMX|QRP_Labs", "/dev/ttyACM0", "QMX|QRP", "USB", 3200, 5.0f,
-     "One USB cable: CAT + audio. ZeroLink uses USB (SSB) mode: ARDOP and Mercury need the QMX firmware with SSB. "
+     "One USB cable: CAT + audio. QSO-Pat uses USB (SSB) mode: ARDOP and Mercury need the QMX firmware with SSB. "
      "On the radio set SSB > Filter RX 3200 Hz."},
     {"g90", "Xiegu G90 + Digirig", 3088, 0, 19200, "CP210", "/dev/ttyUSB0", "Device|C-Media|USB Audio", "PKTUSB", 0,
      20.0f, "Digirig CAT cable to the G90's COMM port, audio to the head. Turn the power down for long Winlink sessions."},
@@ -53,19 +53,19 @@ static const radio_t RADIOS[] = {
     {"ft817", "Yaesu FT-817 + Digirig", 1020, 0, 4800, "CP210|FTDI|FT232|CH34", "/dev/ttyUSB0", "Device|C-Media|USB Audio",
      "PKTUSB", 0, 5.0f,
      "CAT cable to the ACC jack, audio to the DATA jack. Menu 14 CAT RATE 4800, menu 26 DIG MODE USER-U. "
-     "Not yet tried with ZeroLink."},
+     "Not yet tried with QSO-Pat."},
     {"ft818", "Yaesu FT-818 + Digirig", 1041, 1020, 4800, "CP210|FTDI|FT232|CH34", "/dev/ttyUSB0", "Device|C-Media|USB Audio",
      "PKTUSB", 0, 6.0f,
      "CAT cable to the ACC jack, audio to the DATA jack. Menu 14 CAT RATE 4800, menu 26 DIG MODE USER-U. "
-     "Not yet tried with ZeroLink."},
+     "Not yet tried with QSO-Pat."},
     {"kx2", "Elecraft KX2", 2044, 0, 38400, "FTDI|FT232|KXUSB|CP210", "/dev/ttyUSB0", "Device|C-Media|USB Audio", "PKTUSB",
      0, 10.0f,
      "KXUSB cable for CAT, a USB sound card (or Digirig) for audio. Set the RS232 menu to 38400 and DATA MD to DATA A. "
-     "Not yet tried with ZeroLink."},
+     "Not yet tried with QSO-Pat."},
     {"kx3", "Elecraft KX3", 2045, 0, 38400, "FTDI|FT232|KXUSB|CP210", "/dev/ttyUSB0", "Device|C-Media|USB Audio", "PKTUSB",
      0, 15.0f,
      "KXUSB cable for CAT, a USB sound card (or Digirig) for audio. Set the RS232 menu to 38400 and DATA MD to DATA A. "
-     "Not yet tried with ZeroLink."},
+     "Not yet tried with QSO-Pat."},
 };
 
 const radio_t *radio_find(const char *id)

@@ -386,7 +386,7 @@ static void session_release_ptt(session_t *x)
     x->released = 1;
     int on = 0;
     if (rig_release_ptt(&ZL.cfg, &on) == 0 && on) {
-        sv_push(&x->pre, "Pat ended with the radio keyed: ZeroLink sent PTT off.");
+        sv_push(&x->pre, "Pat ended with the radio keyed: QSO-Pat sent PTT off.");
         ui_notify("Pat ended with the radio keyed: PTT off sent");
     }
 }
@@ -402,7 +402,7 @@ static void session_cant_listen(session_t *x, const char *why)
 {
     session_stop_listening(x);
     sv_pushf(&x->pre, "Can't listen first: %s.", why);
-    char *q = xasprintf("ZeroLink can't hear whether the frequency is in use: %s. Call anyway?", why);
+    char *q = xasprintf("QSO-Pat can't hear whether the frequency is in use: %s. Call anyway?", why);
     int yes = ui_confirm(q, "Busy check");
     free(q);
     if (yes) {
@@ -808,7 +808,7 @@ static void modem_actions(int i)
             ui_message(msg2, "No answer");
         } else {
             int rc = rig_prepare_data_mode(&ZL.cfg, out, sizeof out);
-            if (rc == 1) ui_message("Settings -> Data mode is off: ZeroLink leaves the radio's mode alone.", NULL);
+            if (rc == 1) ui_message("Settings -> Data mode is off: QSO-Pat leaves the radio's mode alone.", NULL);
             else ui_message(out, rc == 0 ? "Radio mode set" : "Could not set the mode");
         }
     } else if (!strcmp(choice, "View log")) {

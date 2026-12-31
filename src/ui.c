@@ -529,8 +529,8 @@ static void draw(void)
     if (s->right) s->right(s, right, sizeof right);
     if (!right[0] && U.hooks.header_right) U.hooks.header_right(right, sizeof right);
     char title[128];
-    snprintf(title, sizeof title, U.large ? " ZeroLink \xe2\x80\xba %s" : " %s", s->title);
-    if (U.large && !strcmp(s->title, "ZeroLink")) scopy(title, sizeof title, " ZeroLink");
+    snprintf(title, sizeof title, U.large ? " QSO-Pat \xe2\x80\xba %s" : " %s", s->title);
+    if (U.large && !strcmp(s->title, "QSO-Pat")) scopy(title, sizeof title, " QSO-Pat");
     put_fill(stdscr, 0, 0, w, title, A(C_TITLE, A_BOLD));
     int rw = text_width(right);
     put(stdscr, 0, w - rw - 1, right, A(C_TITLE, A_BOLD), rw);
@@ -655,7 +655,7 @@ int ui_run_external(int (*fn)(void *), void *arg)
     def_prog_mode();
     endwin();
     int rc = fn(arg);
-    printf("\n[exit %d] Press Enter to return to ZeroLink...", rc);
+    printf("\n[exit %d] Press Enter to return to QSO-Pat...", rc);
     fflush(stdout);
     char line[64];
     if (!fgets(line, sizeof line, stdin)) clearerr(stdin);
@@ -743,7 +743,7 @@ int ui_confirm(const char *question, const char *title)
 void ui_message(const char *text, const char *title)
 {
     WINDOW *win;
-    text_box(text, "[any key]", title ? title : "ZeroLink", &win);
+    text_box(text, "[any key]", title ? title : "QSO-Pat", &win);
     int k;
     do {
         k = modal_getkey(win);

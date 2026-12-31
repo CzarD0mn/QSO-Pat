@@ -51,7 +51,7 @@ static void fb_name(const char *path, char *out, size_t n)
     }
 }
 
-/* ZEROLINK_FB_FILE=path:WxH[:bpp] */
+/* QSO_PAT_FB_FILE=path:WxH[:bpp] */
 static int fb_try_file(fbdev_t *fb, const char *spec)
 {
     char path[256];
@@ -120,7 +120,7 @@ static int fb_try(fbdev_t *fb, const char *path)
 
 int fbdev_available(void)
 {
-    if (getenv("ZEROLINK_FB_FILE")) return 1;
+    if (getenv("QSO_PAT_FB_FILE")) return 1;
     for (int i = 0; i < 4; i++) {
         char p[32];
         snprintf(p, sizeof p, "/dev/fb%d", i);
@@ -131,7 +131,7 @@ int fbdev_available(void)
 
 int fbdev_open(fbdev_t *fb, const char *want)
 {
-    const char *test = getenv("ZEROLINK_FB_FILE");
+    const char *test = getenv("QSO_PAT_FB_FILE");
     if (test && *test) return fb_try_file(fb, test);
     if (want && *want && strcmp(want, "auto")) return fb_try(fb, want);
 

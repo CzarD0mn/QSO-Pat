@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Draw ZeroLink's launcher icons (needs python3-pil): an envelope with
-radio waves. Writes share/applaunch/zerolink{,_100,_80}.png and icon-256.png."""
+"""Draw QSO-Pat's launcher icons (needs python3-pil): an envelope with
+radio waves. Writes share/applaunch/qso-pat{,_100,_80}.png and icon-256.png."""
 import os
 from PIL import Image, ImageDraw
 
@@ -24,8 +24,8 @@ def icon(size):
 
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "share", "applaunch")
 os.makedirs(out, exist_ok=True)
-icon(100).save(os.path.join(out, "zerolink.png"))
-icon(100).save(os.path.join(out, "zerolink_100.png"))
-icon(80).save(os.path.join(out, "zerolink_80.png"))
+icon(100).save(os.path.join(out, "qso-pat.png"))
+icon(100).save(os.path.join(out, "qso-pat_100.png"))
+icon(80).save(os.path.join(out, "qso-pat_80.png"))
 icon(256).save(os.path.join(out, "icon-256.png"))
 print("icons written to", os.path.normpath(out))

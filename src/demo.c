@@ -32,10 +32,10 @@ char *make_b2f(const char *mid, const char *from, const char *to, const char *su
 }
 
 /* Sample hardware for the device pickers: a QMX and a Digirig on a
- * CardputerZero (ZEROLINK_DEVROOT; the real devices are not used). */
+ * CardputerZero (QSO_PAT_DEVROOT; the real devices are not used). */
 static void demo_devices(const char *root)
 {
-    if (getenv("ZEROLINK_DEVROOT")) return; /* the caller brought its own */
+    if (getenv("QSO_PAT_DEVROOT")) return; /* the caller brought its own */
     char d[ZL_PATH], f[ZL_PATH + 128];
     snprintf(d, sizeof d, "%s/devices", root);
     snprintf(f, sizeof f, "%s/dev/serial/by-id", d);
@@ -70,14 +70,14 @@ static void demo_devices(const char *root)
     write_file(f, soft, sizeof soft - 1, 0644);
     snprintf(f, sizeof f, "%s/alsa-L-playback.txt", d);
     write_file(f, soft, sizeof soft - 1, 0644);
-    setenv("ZEROLINK_DEVROOT", d, 1);
+    setenv("QSO_PAT_DEVROOT", d, 1);
 }
 
 static const struct {
     const char *folder, *mid, *from, *subject, *date, *body;
 } SAMPLES[] = {
     {"in", "DEMO00000001", "W1AW", "Welcome to Winlink", "2026/12/07 18:02",
-     "This is a sample message shown in ZeroLink's demo mode.\n\nReal mail arrives when you "
+     "This is a sample message shown in QSO-Pat's demo mode.\n\nReal mail arrives when you "
      "connect to a gateway with ARDOP, Mercury or AX.25 packet.\n\n73!"},
     {"in", "DEMO00000002", "SERVICE", "Daily propagation report", "2026/12/08 06:00",
      "SFI 142  A 8  K 2\n40m: good day/night\n20m: good day\n80m: fair night"},
@@ -91,7 +91,7 @@ static const struct {
 const char *demo_setup(void)
 {
     static char root[ZL_PATH];
-    char tmpl[] = "/tmp/zerolink-demo-XXXXXX";
+    char tmpl[] = "/tmp/qso-pat-demo-XXXXXX";
     if (!mkdtemp(tmpl)) return NULL;
     scopy(root, sizeof root, tmpl);
     char buf[ZL_PATH];
@@ -113,7 +113,7 @@ const char *demo_setup(void)
         free(msg);
     }
     demo_devices(root);
-    snprintf(buf, sizeof buf, "%s/config/zerolink/config.json", root);
+    snprintf(buf, sizeof buf, "%s/config/qso-pat/config.json", root);
     mkdirs_for(buf, 0755);
     const char *cfg = "{\"station\": {\"callsign\": \"K1ABC\", \"locator\": \"FN31pr\"}}\n";
     write_file(buf, cfg, strlen(cfg), 0644);

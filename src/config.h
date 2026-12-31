@@ -1,4 +1,4 @@
-/* ZeroLink settings: a JSON tree merged over built-in defaults. */
+/* QSO-Pat settings: a JSON tree merged over built-in defaults. */
 #ifndef ZL_CONFIG_H
 #define ZL_CONFIG_H
 

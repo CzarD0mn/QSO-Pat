@@ -1,9 +1,9 @@
 # Packaging and the CardputerZero store
 
-ZeroLink ships as one Debian package, `zerolink`, built by
+QSO-Pat ships as one Debian package, `qso-pat`, built by
 `packaging/build-deb.sh`. The same arm64 `.deb` installs on the CardputerZero
 (from a file, a GitHub release or the CardputerZero AppStore) and on the
-uConsole (Debian 13). ZeroLink is for these ARM devices only: there are no
+uConsole (Debian 13). QSO-Pat is for these ARM devices only: there are no
 packages for other architectures, and `build-deb.sh` refuses to run on one.
 
 ## The rule: no package without a clean test run
@@ -19,9 +19,9 @@ If anything fails, it stops and writes nothing:
 5. **valgrind** on the unit tests: no memory errors and no leaks.
 6. **ardopcf for the CardputerZero:** the CardputerZero can't build ardopcf
    (it runs out of memory), so the package carries one in
-   `/usr/lib/zerolink/ardopcf`. It is built from `ARDOP_REF` in
+   `/usr/lib/qso-pat/ardopcf`. It is built from `ARDOP_REF` in
    `scripts/versions.env`, and the build stops unless the source is exactly
-   `ARDOP_COMMIT`. Its license files go in `/usr/share/doc/zerolink/ardopcf/`.
+   `ARDOP_COMMIT`. Its license files go in `/usr/share/doc/qso-pat/ardopcf/`.
    Setup & install offers two choices on the CardputerZero and the uConsole,
    each replacing the installed ardopcf: **ARDOP modem (prebuilt)** copies
    this one into place (`install-ardop.sh --prebuilt`), and **ARDOP, newer
@@ -30,10 +30,10 @@ If anything fails, it stops and writes nothing:
    of this version or newer.
 
    **Smoke test** of the packaged binaries:
-   - `zerolink version` reports the package version;
-   - the helper scripts are found in `/usr/share/zerolink/scripts`;
-   - `zerolink doctor` runs;
-   - the launcher entry runs `/usr/bin/zerolink`;
+   - `qso-pat version` reports the package version;
+   - the helper scripts are found in `/usr/share/qso-pat/scripts`;
+   - `qso-pat doctor` runs;
+   - the launcher entry runs `/usr/bin/qso-pat`;
    - the packaged ardopcf reports `ARDOP_REF`, and the package depends on
      `libasound2` for it.
 7. **Store rules** (`packaging/store-check.py`): the CardputerZero AppStore's
@@ -65,13 +65,13 @@ a test build and the release replaces the candidates. The base version is
 and the build checks that.
 
 Building needs arm64 Debian 13 and the network (for ardopcf's source;
-`ZEROLINK_ARDOP_SRC=<checkout>` uses a local one): the uConsole, or another
+`QSO_PAT_ARDOP_SRC=<checkout>` uses a local one): the uConsole, or another
 arm64 trixie machine:
 
 ```sh
 sudo apt install build-essential pkg-config dpkg-dev libncurses-dev libcjson-dev \
   libvterm-dev zlib1g-dev libasound2-dev git shellcheck valgrind python3
-make deb                     # -> dist/zerolink_<version>_<arch>.deb (+ .sha256, .build-info.txt)
+make deb                     # -> dist/qso-pat_<version>_<arch>.deb (+ .sha256, .build-info.txt)
 ```
 
 `make deb` runs `make clean` first, so it rebuilds `build/` from scratch.
@@ -79,18 +79,18 @@ make deb                     # -> dist/zerolink_<version>_<arch>.deb (+ .sha256,
 ## Installing a .deb
 
 ```sh
-scp dist/zerolink_*_arm64.deb pi@cardputer.local:/tmp/
-ssh pi@cardputer.local sudo apt install /tmp/zerolink_*_arm64.deb
+scp dist/qso-pat_*_arm64.deb pi@cardputer.local:/tmp/
+ssh pi@cardputer.local sudo apt install /tmp/qso-pat_*_arm64.deb
 ```
 
 `apt` pulls in the libraries it needs (libncursesw6, libcjson1). libvterm is
-built into ZeroLink (`VTERM_STATIC` in the Makefile), so the package doesn't
+built into QSO-Pat (`VTERM_STATIC` in the Makefile), so the package doesn't
 need `libvterm0`: some CardputerZero images can't install it, and the build
 fails if a package would depend on it.
 On the CardputerZero the package's postinst adds the device's users to the
-`video` and `input` groups, so ZeroLink can draw on the LCD and read the
+`video` and `input` groups, so QSO-Pat can draw on the LCD and read the
 keypad when the launcher starts it. Reboot once afterwards. Pat, the modems
-and Hamlib still come from **Setup & install** in ZeroLink.
+and Hamlib still come from **Setup & install** in QSO-Pat.
 
 Two things differ from `install.sh`:
 - The package installs to `/usr`; `install.sh` installs to `/usr/local`.
@@ -99,9 +99,9 @@ Two things differ from `install.sh`:
   it finds one, and `install.sh` refuses to run over the package.
 - The package has only the CardputerZero launcher entry. The store rejects
   the freedesktop one (`/usr/share/applications`), so desktop menus don't
-  list ZeroLink; run `zerolink` in a terminal.
+  list QSO-Pat; run `qso-pat` in a terminal.
 
-`sudo apt remove zerolink` removes it. Settings in `~/.config/zerolink` and
+`sudo apt remove qso-pat` removes it. Settings in `~/.config/qso-pat` and
 Pat's mailbox stay.
 
 ## GitHub builds (.github/workflows/deb.yml)
@@ -131,13 +131,13 @@ maintainer merges it.
 
 The listing is the `store` section of [`app-builder.json`](../app-builder.json):
 
-| Field | ZeroLink |
+| Field | QSO-Pat |
 |---|---|
-| title (`app_name`) | ZeroLink |
+| title (`app_name`) | QSO-Pat |
 | summary / description | Winlink email over ham radio, with Pat and the three modems |
 | categories | Radio & Comms |
 | screenshots | `packaging/store/screenshots/*.png`, six 320×170 PNGs (`tools/store-screenshots.sh` makes them; they show the demo station K1ABC) |
-| icon | `share/applaunch/icon-256.png` (256×256). The launcher's own icons are `share/applaunch/zerolink*.png`, inside the package |
+| icon | `share/applaunch/icon-256.png` (256×256). The launcher's own icons are `share/applaunch/qso-pat*.png`, inside the package |
 | license | GPL-3.0-or-later |
 | share code | `ZLNK` (users type it in the store to find the app; it was free on 2026-12-08) |
 | permissions | microphone (radio audio in), network (gateways list, telnet, installs), additional hardware (radio, CAT, USB sound card), background service (the modems run as background processes), external display (HDMI) |
@@ -148,20 +148,20 @@ Steps, after the release candidate or release has been tested on the device:
 ```sh
 git clone https://github.com/m5stack/CardputerZero-AppBuilder.git ~/AppBuilder
 ~/AppBuilder/czdev login                 # once: GitHub device-flow login
-cd ZeroLink                              # czdev reads app-builder.json from here
+cd QSO-Pat                              # czdev reads app-builder.json from here
 make deb-release                         # on the CardputerZero (arm64); or take the CI's arm64 .deb
-python3 packaging/store-check.py dist/zerolink_0.2.0_arm64.deb --require-online
-~/AppBuilder/czdev publish --deb dist/zerolink_0.2.0_arm64.deb
+python3 packaging/store-check.py dist/qso-pat_0.2.0_arm64.deb --require-online
+~/AppBuilder/czdev publish --deb dist/qso-pat_0.2.0_arm64.deb
 ```
 
 - **The first release** of an app is reviewed by hand. Post a short video of
-  ZeroLink running on a real CardputerZero in the pull request's comments; a
+  QSO-Pat running on a real CardputerZero in the pull request's comments; a
   maintainer merges it after watching.
 - **Later versions** merge automatically once the checks pass. The store
   keeps only the highest version, so a release replaces its candidates.
 - **Listing changes only** (text, screenshots, icon):
   `czdev publish --meta-only`.
-- Package names are first come, first served: whoever publishes `zerolink`
+- Package names are first come, first served: whoever publishes `qso-pat`
   first owns it.
 
 Before the first submission:
@@ -184,7 +184,7 @@ Before the first submission:
 | `packaging/debian/control.in` | package metadata; Depends comes from `dpkg-shlibdeps` |
 | `packaging/debian/postinst` | CardputerZero only: `video` and `input` groups for the launcher |
 | `packaging/debian/copyright`, `LICENSE` | GPL-3.0-or-later |
-| `packaging/debian/maintainer` | the Maintainer field (`ZEROLINK_MAINTAINER` overrides it) |
+| `packaging/debian/maintainer` | the Maintainer field (`QSO_PAT_MAINTAINER` overrides it) |
 | `app-builder.json` | the store listing czdev publishes |
 | `packaging/store/screenshots/` | 320×170 store screenshots |
 | `tools/fbshot.py`, `tools/store-screenshots.sh` | screenshots without hardware |

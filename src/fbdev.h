@@ -3,7 +3,7 @@
  * launcher names in APPLAUNCH_LINUX_FBDEV_DEVICE, else the smallest
  * framebuffer. A portrait panel (170x320) is drawn rotated to landscape.
  *
- * Testing without hardware: ZEROLINK_FB_FILE=path:WxH[:bpp] maps a plain
+ * Testing without hardware: QSO_PAT_FB_FILE=path:WxH[:bpp] maps a plain
  * file as the framebuffer (created if missing). */
 #ifndef ZL_FBDEV_H
 #define ZL_FBDEV_H

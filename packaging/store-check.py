@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a ZeroLink .deb and app-builder.json against the CardputerZero
+"""Check a QSO-Pat .deb and app-builder.json against the CardputerZero
 AppStore rules, before anything is published.
 
     packaging/store-check.py DEB [--app-builder app-builder.json]
@@ -113,12 +113,12 @@ def check_deb(deb):
     arch = deb_field(deb, "Architecture")
     maint = deb_field(deb, "Maintainer")
     info = {"package": pkg, "version": ver, "architecture": arch, "maintainer": maint, "files": {}}
-    if pkg != "zerolink":
-        err(f"Package is {pkg!r}, expected 'zerolink'")
+    if pkg != "qso-pat":
+        err(f"Package is {pkg!r}, expected 'qso-pat'")
     if not re.fullmatch(r"[a-z0-9][a-z0-9.+\-]+", pkg or ""):
         err(f"invalid package name {pkg!r}")
     if arch not in ("arm64", "all"):
-        err(f"Architecture {arch}: ZeroLink and the store take only arm64 (or all)")
+        err(f"Architecture {arch}: QSO-Pat and the store take only arm64 (or all)")
     m = re.fullmatch(r"\s*([^<]*?)\s*<([^>]+@[^>]+)>\s*", maint)
     if not m:
         err(f"Maintainer must be 'Name <email>', got {maint!r}")
@@ -138,7 +138,7 @@ def check_deb(deb):
                 err(f"{name}: setuid/setgid")
             if mem.isdev() or mem.isfifo():
                 err(f"{name}: device or fifo")
-            why = path_issue(name, pkg or "zerolink")
+            why = path_issue(name, pkg or "qso-pat")
             if why:
                 err(f"{name}: {why}")
             data = tf.extractfile(mem).read() if mem.isfile() else None

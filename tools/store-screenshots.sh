@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The CardputerZero store screenshots (320x170 PNGs, listed in
-# app-builder.json): ZeroLink's demo mode on a file framebuffer, one screen
+# app-builder.json): QSO-Pat's demo mode on a file framebuffer, one screen
 # per run. Needs a build (make) and python3-pil.
 #   usage: tools/store-screenshots.sh [OUTDIR]   (default packaging/store/screenshots)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${1:-packaging/store/screenshots}"
-[[ -x build/zerolink ]] || make
+[[ -x build/qso-pat ]] || make
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/home/.config" XDG_STATE_HOME="$tmp/home/.state" \

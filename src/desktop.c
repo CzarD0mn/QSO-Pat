@@ -14,7 +14,7 @@ char *desktop_entry_text(const char *exe, const char *icon)
     int quote = strpbrk(exe, " \t\"'\\$`") != NULL;
     return xasprintf("[Desktop Entry]\n"
                      "Type=Application\n"
-                     "Name=ZeroLink\n"
+                     "Name=QSO-Pat\n"
                      "GenericName=Winlink client\n"
                      "Comment=Winlink email over radio with Pat, ARDOP, Mercury and AX.25\n"
                      "Exec=%s%s%s\n"
@@ -22,23 +22,34 @@ char *desktop_entry_text(const char *exe, const char *icon)
                      "Icon=%s\n"
                      "Categories=Network;Email;HamRadio;\n"
                      "Keywords=winlink;pat;ardop;mercury;ax25;packet;ham;radio;\n"
-                     "X-ZeroLink-Generated=true\n",
+                     "X-QSO-Pat-Generated=true\n",
                      quote ? "\"" : "", exe, quote ? "\"" : "", icon);
 }
 
 void desktop_entry_path(char *out, size_t n)
 {
     const char *x = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
-    if (x && *x == '/') snprintf(out, n, "%s/applications/zerolink.desktop", x);
-    else snprintf(out, n, "%s/.local/share/applications/zerolink.desktop", home && *home ? home : ".");
+    if (x && *x == '/') snprintf(out, n, "%s/applications/qso-pat.desktop", x);
+    else snprintf(out, n, "%s/.local/share/applications/qso-pat.desktop", home && *home ? home : ".");
+}
+
+int desktop_old_entry_present(void)
+{
+    char p[ZL_PATH];
+    desktop_entry_path(p, sizeof p);
+    scopy(strrchr(p, '/') + 1, sizeof p - (size_t)(strrchr(p, '/') + 1 - p), "zerolink.desktop");
+    char *t = read_file(p, NULL);
+    int r = t && strstr(t, "X-ZeroLink-Generated=true");
+    free(t);
+    return r;
 }
 
 int desktop_entry_present(void)
 {
     char p[ZL_PATH];
     desktop_entry_path(p, sizeof p);
-    return is_file(p) || is_file("/usr/share/applications/zerolink.desktop") ||
-           is_file("/usr/local/share/applications/zerolink.desktop");
+    return is_file(p) || is_file("/usr/share/applications/qso-pat.desktop") ||
+           is_file("/usr/local/share/applications/qso-pat.desktop");
 }
 
 int desktop_session(void)
@@ -47,7 +58,7 @@ int desktop_session(void)
     return (d && *d) || (w && *w);
 }
 
-/* The icon installed next to the scripts (PREFIX/share/zerolink), or the
+/* The icon installed next to the scripts (PREFIX/share/qso-pat), or the
  * one in a source tree; else a stock theme icon. */
 static void find_icon(const char *exe, char *out, size_t n)
 {
@@ -55,7 +66,7 @@ static void find_icon(const char *exe, char *out, size_t n)
     scopy(dir, sizeof dir, exe);
     char *slash = strrchr(dir, '/');
     if (slash) *slash = 0;
-    const char *rel[] = {"../share/zerolink/zerolink.png", "../share/applaunch/icon-256.png", NULL};
+    const char *rel[] = {"../share/qso-pat/qso-pat.png", "../share/applaunch/icon-256.png", NULL};
     for (int i = 0; rel[i]; i++) {
         char p[ZL_PATH * 2];
         snprintf(p, sizeof p, "%s/%s", dir, rel[i]);
@@ -75,7 +86,7 @@ int desktop_entry_install(char *msg, size_t n)
     char exe[ZL_PATH], icon[ZL_PATH], path[ZL_PATH];
     ssize_t l = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (l <= 0) {
-        snprintf(msg, n, "can't tell where zerolink is installed");
+        snprintf(msg, n, "can't tell where qso-pat is installed");
         return -1;
     }
     exe[l] = 0;
@@ -101,7 +112,13 @@ int desktop_entry_install(char *msg, size_t n)
         free(out);
         free(upd);
     }
-    snprintf(msg, n, "Added ZeroLink to the menu (%s)", path);
+    /* The entry ZeroLink (QSO-Pat's old name) made, if it's ours. */
+    char old[ZL_PATH];
+    snprintf(old, sizeof old, "%s/zerolink.desktop", dir);
+    char *ot = read_file(old, NULL);
+    if (ot && strstr(ot, "X-ZeroLink-Generated=true")) unlink(old);
+    free(ot);
+    snprintf(msg, n, "Added QSO-Pat to the menu (%s)", path);
     return 0;
 }
 

@@ -1,4 +1,4 @@
-/* The About screen and `zerolink about`: version, build, where the project
+/* The About screen and `qso-pat about`: version, build, where the project
  * lives, the installed tools and the device. */
 #ifndef ZL_ABOUT_H
 #define ZL_ABOUT_H

@@ -194,7 +194,7 @@ static void add_dev(int fd, const char *path)
 
 int kbd_open(const char *dev)
 {
-    const char *km = getenv("ZEROLINK_KEYMAP");
+    const char *km = getenv("QSO_PAT_KEYMAP");
     kbd_load_keymap(km ? km : KBD_KEYMAP);
     g_n = 0;
     g_mods = 0;

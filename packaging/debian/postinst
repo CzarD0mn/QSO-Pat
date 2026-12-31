@@ -1,11 +1,11 @@
 #!/bin/sh
-# ZeroLink postinst.
+# QSO-Pat postinst.
 #
 # On the CardputerZero the launcher runs apps as the logged-in user, and
-# ZeroLink draws on the framebuffer (group video) and reads the keypad (group
+# QSO-Pat draws on the framebuffer (group video) and reads the keypad (group
 # input) itself, so the device's users need both groups. Nothing is changed
 # on the uConsole. The rest of the setup (audio, serial, GPIO, the CM108
-# udev rule) is ZeroLink's own Setup > Device permissions step. Elsewhere it
+# udev rule) is QSO-Pat's own Setup > Device permissions step. Elsewhere it
 # says how to add the per-user desktop menu entry.
 set -e
 
@@ -24,18 +24,25 @@ if [ "$1" = configure ]; then
       for g in video input; do
         getent group "$g" >/dev/null 2>&1 || continue
         if ! id -nG "$name" | tr ' ' '\n' | grep -qx "$g"; then
-          usermod -aG "$g" "$name" && echo "ZeroLink: added $name to group $g (reboot to apply)"
+          usermod -aG "$g" "$name" && echo "QSO-Pat: added $name to group $g (reboot to apply)"
         fi
       done
     done
   fi
   if ! is_cardputer; then
     # The store doesn't allow /usr/share/applications; the entry is per user.
-    echo "ZeroLink: to start it from your desktop's menu, run 'zerolink desktop' once"
-    echo "  (as your own user, not root), or answer yes when ZeroLink offers it."
+    echo "QSO-Pat: to start it from your desktop's menu, run 'qso-pat desktop' once"
+    echo "  (as your own user, not root), or answer yes when QSO-Pat offers it."
   fi
-  if [ -x /usr/local/bin/zerolink ]; then
-    echo "ZeroLink: an older copy installed by install.sh is in /usr/local/bin and runs instead"
+  # QSO-Pat was called ZeroLink until 0.5.0. Another app (for phones) is
+  # also called zerolink, so only ours is pointed out, never removed here.
+  if [ "$(dpkg-query -W -f '${db:Status-Status} ${Homepage}' zerolink 2>/dev/null)" = \
+    "installed https://github.com/CzarD0mn/ZeroLink" ]; then
+    echo "QSO-Pat: ZeroLink, its old name, is still installed. Your settings move over the"
+    echo "  first time QSO-Pat starts. Remove the old one with: sudo apt remove zerolink"
+  fi
+  if [ -x /usr/local/bin/qso-pat ]; then
+    echo "QSO-Pat: an older copy installed by install.sh is in /usr/local/bin and runs instead"
     echo "  of this package. In that source checkout run:"
     echo "  sudo make uninstall PREFIX=/usr/local APPLAUNCH="
   fi

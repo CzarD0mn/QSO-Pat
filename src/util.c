@@ -20,7 +20,7 @@
 
 static void oom(void)
 {
-    fputs("zerolink: out of memory\n", stderr);
+    fputs("qso-pat: out of memory\n", stderr);
     abort();
 }
 

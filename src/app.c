@@ -269,7 +269,7 @@ static int home_key(screen_t *s, int k)
     ui_main_size(&h, &w);
     /* q quits; Esc gets pressed repeatedly to go back, so it asks first.
      * (In framebuffer mode, holding Esc quits straight away.) */
-    if (k == 'q' || (k == K_ESC && ui_confirm("Quit ZeroLink?", NULL))) {
+    if (k == 'q' || (k == K_ESC && ui_confirm("Quit QSO-Pat?", NULL))) {
         ui_quit();
         return 1;
     }
@@ -291,7 +291,7 @@ static void home_destroy(screen_t *s)
 screen_t *home_new(void)
 {
     home_t *hm = xcalloc(1, sizeof *hm);
-    screen_init(&hm->s, "ZeroLink", "Enter/1-9:open  q:quit");
+    screen_init(&hm->s, "QSO-Pat", "Enter/1-9:open  q:quit");
     hm->s.draw = home_draw;
     hm->s.key = home_key;
     hm->s.show = home_show;
@@ -303,7 +303,7 @@ screen_t *home_new(void)
 
 void first_run(void)
 {
-    ui_message("Welcome to ZeroLink! Let's set your callsign. You can change everything later in "
+    ui_message("Welcome to QSO-Pat! Let's set your callsign. You can change everything later in "
                "Settings.",
                "Welcome");
     char *call = ui_prompt("Your callsign", "", PROMPT_UPPER);

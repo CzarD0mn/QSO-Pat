@@ -10,11 +10,11 @@ in May 2026:
 - **1.9" 320×170 LCD**, 46-key keyboard, speaker, mic, 1500 mAh battery
 - 3× USB, Fast Ethernet, microSD, HDMI out; camera and IMU (not on the Lite)
 
-What ZeroLink assumes from this:
+What QSO-Pat assumes from this:
 
 - **arm64 Debian 13 (trixie)**, which Raspberry Pi OS is based on. The
   scripts also handle armhf; other architectures (PCs) are not supported.
-- ZeroLink starts from the **launcher** and draws on the LCD framebuffer
+- QSO-Pat starts from the **launcher** and draws on the LCD framebuffer
   itself: 53×14 cells with Terminus 6×12 (default) or 40×10 with 8×16
   (**Settings → LCD font**). Over SSH it is a normal terminal app.
 - The **keyboard** is the TCA8418 keypad, read through evdev. Its Sym symbols
@@ -23,11 +23,11 @@ What ZeroLink assumes from this:
 - The radio's sound card and PTT go through **USB** (Digirig, AIOC,
   SignaLink, or a radio with a built-in USB codec).
 - **512 MB RAM**: Mercury builds with one job, and only one modem runs at a time.
-  ZeroLink itself is a ~160 KB C binary using about 3 MB of RAM.
+  QSO-Pat itself is a ~160 KB C binary using about 3 MB of RAM.
 
 ## Bigger screens
 
-ZeroLink switches to its **large layout** (sidebar and split panes) whenever
+QSO-Pat switches to its **large layout** (sidebar and split panes) whenever
 the screen is at least 80×20 cells, and back when it shrinks. **Settings →
 Layout** can pin either layout.
 
@@ -56,26 +56,26 @@ least 100×30 cells, or 80×24 when nothing does. A font is doubled on very
 large screens, and the cells are centred. A framebuffer taller than it is
 wide (a portrait panel) is drawn rotated 90° clockwise.
 
-**uConsole (CM4 / CM5).** ZeroLink runs as a terminal app there: on the Linux
+**uConsole (CM4 / CM5).** QSO-Pat runs as a terminal app there: on the Linux
 console, in a terminal window, or over SSH. Nothing CardputerZero-specific is
-installed or used. `zerolink --fb` also works on its 720×1280 panel: like the
-console's `fbcon=rotate:1`, ZeroLink turns it 90° clockwise and gets 106×30
+installed or used. `qso-pat --fb` also works on its 720×1280 panel: like the
+console's `fbcon=rotate:1`, QSO-Pat turns it 90° clockwise and gets 106×30
 cells (12×24 font). A connected HDMI monitor gives 120×33 (1080p).
 The target is Debian 13 (trixie) with ak-rex's uConsole kernel, the same
 Debian release as the CardputerZero, so the arm64 `.deb` installs as it is.
 It needs glibc 2.38; on an older Bookworm image, build from source with
 `install.sh`. The `.deb` has no desktop-menu entry because the store doesn't
-allow one; start `zerolink` from a terminal.
+allow one; start `qso-pat` from a terminal.
 
 These sizes were checked without hardware. Run the terminal sizes in tmux
-(`tmux new -x 80 -y 22 'build/zerolink --tty --demo'`) and the panel with
+(`tmux new -x 80 -y 22 'build/qso-pat --tty --demo'`) and the panel with
 `FBSHOT_BPP=32 tools/fbshot.py OUT 720x1280 'shot:home'`.
 
-`zerolink doctor` lists the framebuffers, their sizes, and the keyboards it
+`qso-pat doctor` lists the framebuffers, their sizes, and the keyboards it
 found.
 
 Nothing about the console is changed: no `con2fbmap`, no `setfont`, no udev
-rules. ZeroLink draws only while it runs.
+rules. QSO-Pat draws only while it runs.
 
 ## The CardputerZero keyboard
 
@@ -86,19 +86,19 @@ keymap gives them their meaning. For example, code 43 is `^` (US layout:
 `\`), 53 is `(`, 92 is `/`, 27 is `@`. A program that reads evdev with a
 US table types the wrong symbols.
 
-ZeroLink's framebuffer mode reads that keymap file (32 entries on the
+QSO-Pat's framebuffer mode reads that keymap file (32 entries on the
 current image) and has the same table built in for when the file is
 missing. It applies the table only to the built-in keypad: a device named
 like `tca8418` / `m5stack` / `cardputer`, or, if the keypad reports no name,
 any nameless keyboard on a system that has the keymap file. USB keyboards
 keep the US layout. Shift, Ctrl and Alt work on both.
 
-Because those symbols are Sym chords, ZeroLink never binds a command to `;`
+Because those symbols are Sym chords, QSO-Pat never binds a command to `;`
 `,` `.` `/` `` ` `` or any other symbol key. It uses letters, digits, the
 arrows, esc, Enter and Ctrl.
 
 **Exit.** As in the other launcher apps, holding esc for one second exits.
-While esc is down ZeroLink shows "Hold esc to exit". A shorter press is
+While esc is down QSO-Pat shows "Hold esc to exit". A shorter press is
 delivered as esc (back) when the key is released.
 
 **Permissions.** The launcher runs apps as the logged-in user. Drawing on
@@ -108,7 +108,7 @@ CardputerZero only.
 
 ## Radio interfaces and PTT settings
 
-| Interface | Audio in/out | ZeroLink PTT setting |
+| Interface | Audio in/out | QSO-Pat PTT setting |
 |-----------|--------------|----------------------|
 | Digirig Mobile | USB codec (`plughw:CARD=Device`) | `rigctld` (CAT) with a radio profile, or `rts` on its port |
 | AIOC (All-In-One Cable) | USB codec | `cm108`, device `/dev/hidrawN`, GPIO 3 |
@@ -129,38 +129,38 @@ How each PTT method is passed to each modem:
 
 Don't key PTT with RTS/DTR on the same serial port rigctld uses for CAT:
 two programs would fight over the port. Use PTT `rigctld` instead
-(ZeroLink warns about this in System check).
+(QSO-Pat warns about this in System check).
 
-When rig control is on, Pat also gets a `zerolink` entry in `hamlib_rigs`,
+When rig control is on, Pat also gets a `qso-pat` entry in `hamlib_rigs`,
 so gateway frequencies (`?freq=`) tune the radio. With rig control off,
-ZeroLink drops `freq=` from the connect URL and you tune the radio yourself
+QSO-Pat drops `freq=` from the connect URL and you tune the radio yourself
 (the dial frequency is shown on the Connect screen).
 
 ## Interoperability notes (Pat 1.1.0)
 
 - **Mercury through VARA.** Pat has no Mercury transport. Mercury implements
-  the VARA TCP TNC protocol, so ZeroLink uses Pat's `varahf` transport
+  the VARA TCP TNC protocol, so QSO-Pat uses Pat's `varahf` transport
   pointed at Mercury's port 8300. Tested: Pat sends `MYCALL`, `BW2300`,
   `WINLINK SESSION` and `CONNECT`, and Mercury accepts them. Pat 1.1.0's
   `rmslist -m mercury` already prints `varahf:///` URLs for Mercury gateways.
 - **Account prompt.** If Pat cannot confirm your Winlink account online,
-  it waits on stdin for `c(ontinue)` / `a(bort)`. ZeroLink detects this and
+  it waits on stdin for `c(ontinue)` / `a(bort)`. QSO-Pat detects this and
   shows a yes/no dialog. Create the account and set the password first
   (Settings → Password) to avoid an over-the-air activation.
 - **Dire Wolf from Debian.** The Debian package can enable a `direwolf`
-  system service. `install-ax25.sh` disables it, because ZeroLink runs
+  system service. `install-ax25.sh` disables it, because QSO-Pat runs
   Dire Wolf itself with its own config.
 
 ## Bring-up checklist on the real device
 
 1. Flash the M5Stack image (or Raspberry Pi OS Lite trixie arm64). Boot it
    and connect to Wi-Fi.
-2. `sudo ./install.sh`, then run `zerolink` and enter your callsign.
-3. **Setup → Device permissions**, then reboot. ZeroLink should be in the
+2. `sudo ./install.sh`, then run `qso-pat` and enter your callsign.
+3. **Setup → Device permissions**, then reboot. QSO-Pat should be in the
    launcher.
 4. Open it from the launcher. Check the keyboard: arrows (fn + F/X/Z/C),
    Sym symbols in a text field (Compose → To: `Sym` keys such as `@` `/`),
-   and holding esc to exit. `zerolink doctor` lists the keyboards; the
+   and holding esc to exit. `qso-pat doctor` lists the keyboards; the
    keypad should say "Sym layer". If a key is wrong, note its code from
    `evtest`.
 5. **Settings → LCD font → 8x16** if 53×14 is too small to read.
@@ -170,7 +170,7 @@ ZeroLink drops `freq=` from the connect URL and you tune the radio yourself
    "Hamlib has the QMX and X6200 models" and rigctld 4.7.2.
 7. Plug in the radio. **Settings → Radio** and pick it; read the note it
    shows and make those settings on the radio. **Setup → System check**
-   should list its serial port and sound card, and say which ones ZeroLink
+   should list its serial port and sound card, and say which ones QSO-Pat
    uses. **Modems → Rig control → Test radio** should show the radio's
    frequency (this does not transmit).
 8. **Modems → ARDOP → Start**, then **View log**: it should show the sound
@@ -180,7 +180,7 @@ ZeroLink drops `freq=` from the connect URL and you tune the radio yourself
    load or a clear frequency.
 10. **Connect → Telnet** first, to prove the account and password. Then
     **Connect → ARDOP / Mercury / AX.25 → Find gateway**.
-11. Plug in an HDMI monitor while ZeroLink runs: within 2 seconds it should
+11. Plug in an HDMI monitor while QSO-Pat runs: within 2 seconds it should
     move to the monitor in the large layout, and back to the LCD on unplug.
     If not, note `ls /sys/class/graphics/`, `cat /sys/class/graphics/fb*/name`
     and `cat /sys/class/drm/*/status`.

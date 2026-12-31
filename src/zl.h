@@ -1,4 +1,4 @@
-/* ZeroLink application state shared by the screens. */
+/* QSO-Pat application state shared by the screens. */
 #ifndef ZL_ZL_H
 #define ZL_ZL_H
 
@@ -42,6 +42,10 @@ screen_t *advanced_new(void);
 screen_t *levels_new(int capture); /* audio in/out levels and input meter */
 void first_run(void);
 char *doctor_report(const config_t *c);
+/* QSO-Pat was called ZeroLink until 0.5.0: is that package still installed?
+ * (Only ours: another app, for phones, is also called zerolink.) */
+int old_zerolink_installed(void);
+#define OLD_ZEROLINK_NOTE "ZeroLink, QSO-Pat's old name, is still installed: sudo apt remove zerolink"
 void edit_connect_tries(void); /* the connect.tries picker (Connect and Settings) */
 void install_components(const char *const keys[], int n);
 attr_t state_attr(svc_state_t s);
