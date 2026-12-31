@@ -408,8 +408,8 @@ or copying to the device:
 
 ```sh
 make deb                               # test build -> dist/qso-pat_<version>_<arch>.deb
-make deb-rc                            # release candidate 0.5.0~rcN
-make deb-release                       # release 0.5.0
+make deb-rc                            # release candidate 0.6.0~rcN
+make deb-release                       # release 0.6.0
 sudo apt install ./dist/qso-pat_*.deb
 ```
 
