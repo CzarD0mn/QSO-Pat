@@ -185,6 +185,7 @@ sed -n '1,/\*\//p' "$asrc/lib/rawhid/rawhid.c" >"$adoc/LICENSE.rawhid"
 grep -q 'PJRC' "$adoc/LICENSE.rawhid" || fail "rawhid.c's license header was not found"
 chmod 644 "$adoc/LICENSE.rawhid"
 gzip -9n <README.md >"$doc/README.md.gz"
+gzip -9n <Operations.md >"$doc/Operations.md.gz"
 maint="${QSO_PAT_MAINTAINER:-$(grep -v '^#' packaging/debian/maintainer | sed '/^$/d' | head -1)}"
 stamp=$(if [[ $git_ok -eq 1 ]]; then git log -1 --format=%ct; else date +%s; fi)
 subject=$(if [[ $git_ok -eq 1 ]]; then git log -1 --format=%s; else echo "local build"; fi)
