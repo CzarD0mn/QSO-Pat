@@ -383,6 +383,15 @@ static void test_pat_settings(void)
     CHECK(cJSON_IsTrue(obj(obj(pat, "ardop"), "ptt_ctrl")));
     CHECK_STR(ostr(obj(pat, "ardop"), "rig"), PAT_RIG_NAME);
     CHECK(cJSON_IsFalse(obj(obj(pat, "varahf"), "ptt_ctrl"))); /* Mercury keys PTT itself */
+    /* ZeroLink's old rig entry goes, unless something in Pat still uses it */
+    cJSON *oldrig = cJSON_AddObjectToObject(obj(pat, "hamlib_rigs"), "zerolink");
+    cJSON_AddStringToObject(oldrig, "address", "localhost:4532");
+    cJSON_AddStringToObject(cJSON_AddObjectToObject(pat, "test_transport"), "rig", "zerolink");
+    pat_apply_settings(pat, &c);
+    CHECK(obj(obj(pat, "hamlib_rigs"), "zerolink"));
+    cJSON_DeleteItemFromObjectCaseSensitive(pat, "test_transport");
+    pat_apply_settings(pat, &c);
+    CHECK(!obj(obj(pat, "hamlib_rigs"), "zerolink") && obj(obj(pat, "hamlib_rigs"), PAT_RIG_NAME));
     cfg_set_bool(&c, "rig.enabled", 0);
     pat_apply_settings(pat, &c);
     CHECK(!obj(obj(pat, "hamlib_rigs"), PAT_RIG_NAME));

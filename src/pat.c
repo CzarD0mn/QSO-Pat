@@ -162,6 +162,18 @@ void pat_apply_settings(cJSON *pat, const config_t *c)
     snprintf(buf, sizeof buf, "localhost:%ld", cfg_int(c, "ax25.agw_port", 8000));
     set_str(agw, "addr", buf);
     if (!cJSON_GetObjectItemCaseSensitive(agw, "radio_port")) set_num(agw, "radio_port", 0);
+
+    /* The rig entry QSO-Pat made under its old name, ZeroLink (0.5.0 and
+     * earlier). Pat still connects to it at every start; gone once nothing
+     * in Pat's config uses it. */
+    cJSON *old = cJSON_GetObjectItemCaseSensitive(rigs, "zerolink"), *sec;
+    int used = 0;
+    cJSON_ArrayForEach(sec, pat)
+    {
+        cJSON *r = cJSON_IsObject(sec) ? cJSON_GetObjectItemCaseSensitive(sec, "rig") : NULL;
+        used |= cJSON_IsString(r) && !strcmp(r->valuestring, "zerolink");
+    }
+    if (cJSON_IsObject(old) && !used) cJSON_DeleteItemFromObjectCaseSensitive(rigs, "zerolink");
 }
 
 int pat_sync(const config_t *c)
