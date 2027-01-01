@@ -3,9 +3,9 @@
 # passes (-Werror, unit tests, shellcheck, valgrind, the packaged-binary smoke
 # test and the CardputerZero store rules).
 #
-#   push to a branch / pull request  -> test build  0.6.2~git<date>.<sha>   (a run artifact)
-#   tag v0.6.2-rc1                   -> release candidate 0.6.2~rc1  (a GitHub pre-release)
-#   tag v0.6.2                       -> release 0.6.2                (a draft GitHub release)
+#   push to a branch / pull request  -> test build  0.6.3~git<date>.<sha>   (a run artifact)
+#   tag v0.6.3-rc1                   -> release candidate 0.6.3~rc1  (a GitHub pre-release)
+#   tag v0.6.3                       -> release 0.6.3                (a draft GitHub release)
 #
 # It runs natively on GitHub's arm64 runner, in Debian 13 (trixie), the OS of
 # both devices. Nothing is published to the CardputerZero store from here:
