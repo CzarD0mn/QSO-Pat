@@ -52,7 +52,9 @@ screen_t *levels_new(int capture); /* audio in/out levels and input meter */
 void first_run(void);
 char *doctor_report(const config_t *c);
 void edit_connect_tries(void); /* the connect.tries picker (Connect and Settings) */
-void install_components(const char *const keys[], int n);
+int install_components(const char *const keys[], int n); /* the install's exit status */
+int forms_download(void);    /* Pat downloads Winlink's forms: 1 if they are there now */
+void guided_setup(void);     /* step by step: station, Pat, radio, modems, forms */
 attr_t state_attr(svc_state_t s);
 
 #endif

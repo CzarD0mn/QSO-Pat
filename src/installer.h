@@ -42,4 +42,8 @@ int install_exec(char *const argv[], FILE *lf);
 /* logs/install-<what>.log: the output of the last `install <what>` run. */
 void install_log_path(const char *what, char *out, size_t n);
 
+/* The groups the permissions install adds that exist here and the user
+ * isn't in (space-separated in out); how many. */
+int missing_groups(char *out, size_t n);
+
 #endif

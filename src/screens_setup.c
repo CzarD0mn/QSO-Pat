@@ -6,6 +6,7 @@
 
 #include "about.h"
 #include "clock.h"
+#include "forms.h"
 #include "gps.h"
 #include "busy.h"
 #include "desktop.h"
@@ -34,7 +35,7 @@ static int install_fn(void *arg)
     return install_run(a->keys, a->n);
 }
 
-void install_components(const char *const keys[], int n)
+int install_components(const char *const keys[], int n)
 {
     svc_stop_all(); /* builds need the RAM; modems must not hold files */
     install_args_t a = {keys, n};
@@ -44,6 +45,7 @@ void install_components(const char *const keys[], int n)
     ui_notify(rc == 0 ? "Install finished" : "Install failed (exit %d)", rc);
     if (rc == 0) zl_save();
     zl_refresh();
+    return rc;
 }
 
 /* ---- doctor -------------------------------------------------------- */
@@ -172,7 +174,8 @@ typedef struct {
     int ok[COMPONENT_COUNT];
 } setup_t;
 
-#define SETUP_ROWS (COMPONENT_COUNT + 2) /* all + components + check */
+#define SETUP_ROWS (COMPONENT_COUNT + 3) /* all + components + guided setup + check */
+#define SETUP_GUIDED (SETUP_ROWS - 2)
 
 static void setup_show(screen_t *s)
 {
@@ -204,6 +207,8 @@ static void setup_draw(screen_t *s, WINDOW *w, int h, int wd)
         attr_t ra = A(C_DIM, 0);
         if (i == 0) {
             snprintf(label, sizeof label, "1 Install everything");
+        } else if (i == SETUP_GUIDED) {
+            snprintf(label, sizeof label, "  Guided setup");
         } else if (i == SETUP_ROWS - 1) {
             snprintf(label, sizeof label, "  System check");
         } else {
@@ -220,6 +225,7 @@ static void setup_draw(screen_t *s, WINDOW *w, int h, int wd)
         hline_at(w, rows, 0, wd);
         int sel = x->p.sel;
         const char *note = sel == 0 ? "Pat, Hamlib, Dire Wolf, ardopcf and Mercury. Needs internet and sudo."
+                           : sel == SETUP_GUIDED   ? "Step by step: your station, Pat, your radio, the modems and the forms."
                            : sel == SETUP_ROWS - 1 ? "Installed versions, sound cards, ports, displays."
                                                    : COMPONENTS[sel - 1].note;
         strv lines;
@@ -247,6 +253,10 @@ static int setup_key(screen_t *s, int k)
             const char *keys[] = {"all"};
             install_components(keys, 1);
         }
+    } else if (i == SETUP_GUIDED) {
+        guided_setup();
+        setup_show(s);
+        return 1;
     } else if (i == SETUP_ROWS - 1) {
         ui_notify("Checking...");
         ui_redraw();
@@ -283,6 +293,149 @@ screen_t *setup_new(void)
     x->s.show = setup_show;
     x->s.destroy = setup_destroy;
     return &x->s;
+}
+
+/* ---- guided setup -------------------------------------------------- */
+
+static void e_rig(screen_t *s);
+
+enum { GS_STEPS = 5 };
+
+static int gs_ask(int step, const char *title, const char *text)
+{
+    char t[64];
+    snprintf(t, sizeof t, "Setup %d/%d: %s", step, GS_STEPS, title);
+    return ui_confirm(text, t);
+}
+
+/* Steps, each skippable (n / esc): 1 the station (callsign, grid, Winlink
+ * password), 2 Pat, 3 the radio, 4 the modems and device permissions, 5
+ * Winlink's forms. The password waits in memory until Pat is installed,
+ * because it lives in Pat's config. Run on the first start and from
+ * Setup & install -> Guided setup. */
+void guided_setup(void)
+{
+    sbuf done;
+    sb_init(&done);
+    ui_message("This takes you step by step through what QSO-Pat needs: your station, Pat, your radio, the "
+               "modems and Winlink's forms. Installing needs internet and your password (sudo). Answer n to "
+               "skip a step; everything can be changed later in Settings and Setup & install.",
+               "Welcome to QSO-Pat");
+
+    /* 1: the station */
+    char *call = ui_prompt("Setup 1/5: your callsign", cfg_callsign(&ZL.cfg), PROMPT_UPPER);
+    if (call && *str_trim(call)) {
+        char *t = str_trim(call);
+        str_upper(t);
+        cfg_set_str(&ZL.cfg, "station.callsign", t);
+    }
+    free(call);
+    char *grid = ui_prompt("Grid square (optional; sorts gateways by distance)", cfg_str(&ZL.cfg, "station.locator", ""), 0);
+    if (grid && valid_locator(str_trim(grid))) cfg_set_str(&ZL.cfg, "station.locator", str_trim(grid));
+    free(grid);
+    zl_save();
+    zl_refresh();
+    char *pw = ui_prompt("Winlink password (empty: no account yet, or later)", "", PROMPT_SECRET);
+    if (pw && !*pw) {
+        free(pw);
+        pw = NULL;
+    }
+    sb_printf(&done, "Station: %s%s\n", *cfg_callsign(&ZL.cfg) ? cfg_callsign(&ZL.cfg) : "(no callsign)",
+              pw ? ", password given" : "");
+
+    /* 2: Pat */
+    if (pat_binary()) {
+        sb_puts(&done, "Pat: installed\n");
+    } else if (gs_ask(2, "Pat", "Pat is the Winlink client QSO-Pat runs: it keeps the mailbox and talks to the "
+                                "gateways. Install it now? It downloads Pat's official package from GitHub.")) {
+        const char *keys[] = {"pat"};
+        install_components(keys, 1);
+        sb_puts(&done, pat_binary() ? "Pat: installed now\n" : "Pat: the install failed (see its log)\n");
+    } else {
+        sb_puts(&done, "Pat: skipped\n");
+    }
+    if (pw) {
+        if (pat_binary() && pat_set_password(pw) == 0) {
+            zl_save();
+            sb_puts(&done, "Winlink password: stored in Pat's config\n");
+        } else {
+            sb_puts(&done, "Winlink password: not stored (no Pat): Settings -> Password later\n");
+        }
+        memset(pw, 0, strlen(pw));
+        free(pw);
+    }
+
+    /* 3: the radio */
+    if (gs_ask(3, "Your radio", "Pick your radio, so QSO-Pat can tune it and key it over CAT (Hamlib), and find "
+                                "its sound card? Its note lists the settings to make on the radio itself.")) {
+        e_rig(NULL);
+        const radio_t *r = cfg_radio(&ZL.cfg);
+        sb_printf(&done, "Radio: %s\n", r ? r->name : cfg_bool(&ZL.cfg, "rig.enabled") ? "Hamlib model set" : "none");
+    } else {
+        sb_puts(&done, "Radio: skipped\n");
+    }
+
+    /* 4: the modems and permissions, asked one by one, installed together (one sudo) */
+    const char *keys[COMPONENT_COUNT];
+    int nk = 0;
+    char groups[96];
+    if (missing_groups(groups, sizeof groups)) {
+        char q[320];
+        snprintf(q, sizeof q, "Give yourself access to the sound card, serial ports and PTT? Adds you to: %s "
+                 "(log out and back in afterwards%s).", groups,
+                 access("/usr/share/keymaps/tca8418_keypad_m5stack_keymap.map", F_OK) == 0 ? "; reboot the "
+                 "CardputerZero" : "");
+        if (gs_ask(4, "Permissions", q)) keys[nk++] = "permissions";
+    }
+    struct {
+        const char *key, *question;
+    } modems[] = {
+        {"hamlib", "Install Hamlib rig control (rigctld)? Needed to tune the radio and key it over CAT."},
+        {"ardop", "Install the ARDOP modem (ardopcf)? The HF modem most gateways answer. QSO-Pat carries it "
+                  "prebuilt: it takes seconds."},
+        {"ax25", "Install AX.25 packet (Dire Wolf)? For VHF/UHF packet gateways; skip it for HF only."},
+        {"mercury", "Install the Mercury HF modem? It is built from source: 30 minutes or more on the "
+                    "CardputerZero, and it may need extra swap. Skip it unless you want Mercury."},
+    };
+    for (size_t i = 0; i < sizeof modems / sizeof *modems; i++) {
+        int c = component_by_key(modems[i].key);
+        if (c >= 0 && component_installed(c) == 1) {
+            sb_printf(&done, "%s: installed\n", COMPONENTS[c].title);
+            continue;
+        }
+        if (gs_ask(4, "Modems", modems[i].question)) keys[nk++] = modems[i].key;
+        else if (c >= 0) sb_printf(&done, "%s: skipped\n", COMPONENTS[c].title);
+    }
+    if (nk) {
+        int rc = install_components(keys, nk);
+        for (int i = 0; i < nk; i++) {
+            int c = component_by_key(keys[i]);
+            int ok = c >= 0 && (!COMPONENTS[c].binary ? rc == 0 : component_installed(c) == 1);
+            sb_printf(&done, "%s: %s\n", c >= 0 ? COMPONENTS[c].title : keys[i],
+                      ok ? "installed now" : "failed (see its log)");
+        }
+    }
+
+    /* 5: the forms */
+    char version[32];
+    int have = forms_version(version, sizeof version);
+    if (!pat_binary()) {
+        sb_puts(&done, "Winlink forms: need Pat first\n");
+    } else if (gs_ask(5, "Winlink forms",
+                      have ? "Update Winlink's standard forms (ICS, FEMA and more)? Needs internet."
+                           : "Download Winlink's standard forms (ICS, FEMA and more, about 3 MB)? Needs "
+                             "internet; afterwards they are filled in and sent without it.")) {
+        int ok = forms_download();
+        sb_printf(&done, "Winlink forms: %s\n", ok ? "downloaded" : have ? "not updated" : "not downloaded");
+    } else {
+        sb_printf(&done, "Winlink forms: %s\n", have ? "already here" : "skipped");
+    }
+
+    if (missing_groups(NULL, 0) == 0 && nk && !strcmp(keys[0], "permissions"))
+        sb_puts(&done, "\nLog out and back in (reboot the CardputerZero) so the new groups apply.\n");
+    sb_puts(&done, "\nNext: Connect -> Telnet checks your Winlink account over the internet. Setup & install -> "
+                   "Guided setup runs these steps again; System check shows what is still missing.");
+    ui_push(textview_new("Setup done", sb_steal(&done)));
 }
 
 /* ---- settings ------------------------------------------------------ */

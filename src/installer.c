@@ -10,6 +10,8 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <grp.h>
+#include <pwd.h>
 
 #include "paths.h"
 #include "radios.h"
@@ -231,4 +233,34 @@ int hamlib_check(char *out, size_t n)
     }
     free(v);
     return rc;
+}
+
+/* The groups the permissions step adds (scripts/setup-permissions.sh) that
+ * exist here and the user isn't in, read from the group database, so a
+ * group added this session counts even before logging back in. */
+int missing_groups(char *out, size_t n)
+{
+    const char *want[] = {"audio", "dialout", "plugdev", "gpio", "video", "input"};
+    int cpz = access("/usr/share/APPLaunch/bin/M5CardputerZero-APPLaunch", X_OK) == 0 ||
+              access("/usr/share/keymaps/tca8418_keypad_m5stack_keymap.map", F_OK) == 0;
+    struct passwd *pw = getpwuid(getuid());
+    if (out && n) *out = 0;
+    if (!pw || getuid() == 0) return 0;
+    gid_t gids[256];
+    int ng = 256, count = 0;
+    if (getgrouplist(pw->pw_name, pw->pw_gid, gids, &ng) < 0) ng = 0;
+    for (size_t i = 0; i < sizeof want / sizeof *want; i++) {
+        if (i >= 4 && !cpz) break; /* video and input: the CardputerZero only */
+        struct group *g = getgrnam(want[i]);
+        if (!g) continue;
+        int in = 0;
+        for (int j = 0; j < ng; j++) in |= gids[j] == g->gr_gid;
+        if (in) continue;
+        if (out && n) {
+            size_t L = strlen(out);
+            snprintf(out + L, n - L, "%s%s", count ? " " : "", want[i]);
+        }
+        count++;
+    }
+    return count;
 }

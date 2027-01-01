@@ -497,29 +497,40 @@ static int need_forms(fr_t *x)
     return 0;
 }
 
-static void update_forms(fr_t *x)
+int forms_download(void)
 {
     const char *pat = pat_binary();
     if (!pat) {
         ui_message("Pat is not installed (Setup & install).", "Forms");
-        return;
+        return 0;
     }
-    if (!ui_confirm("Download Winlink's standard forms with Pat? Needs internet.", "Forms")) return;
     ui_notify("Downloading the forms...");
     ui_redraw();
-    char root[ZL_PATH];
+    char root[ZL_PATH], version[32];
     forms_dir(root, sizeof root);
     char *argv[] = {(char *)pat, "--forms", root, "templates", "update", NULL}, *out = NULL;
     int rc = run_capture(argv, NULL, &out, 180000);
-    fr_show(&x->s);
-    if (rc == 0 && *x->version) {
-        ui_notify("Forms %s ready", x->version);
+    int ok = rc == 0 && forms_version(version, sizeof version);
+    if (ok) {
+        ui_notify("Forms %s ready", version);
     } else {
         char *t = out ? str_trim(out) : NULL;
         char *last = t ? strrchr(t, '\n') : NULL;
         ui_message(last ? last + 1 : t && *t ? t : "Pat couldn't download the forms.", "Forms not updated");
     }
     free(out);
+    return ok;
+}
+
+static void update_forms(fr_t *x)
+{
+    if (!pat_binary()) {
+        ui_message("Pat is not installed (Setup & install).", "Forms");
+        return;
+    }
+    if (!ui_confirm("Download Winlink's standard forms with Pat? Needs internet.", "Forms")) return;
+    forms_download();
+    fr_show(&x->s);
 }
 
 static int fr_key(screen_t *s, int k)

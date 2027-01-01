@@ -94,7 +94,10 @@ is in Operations.md.
 
 The package carries QSO-Pat and a prebuilt ARDOP modem. Pat and the modems
 (ARDOP too) are put in place from inside the app, and a few things only you
-can give it:
+can give it. The first time QSO-Pat starts, a **guided setup** takes you
+through them in five steps (your station, Pat, your radio, the modems and
+permissions, Winlink's forms); answer `n` to skip one, and run it again from
+**Setup & install → Guided setup**. By hand, it is:
 
 1. **Your callsign.** The first start asks for it, and for your grid square
    (optional; it sorts gateways by distance). Both can be changed in
@@ -116,7 +119,10 @@ can give it:
    settings on the radio that its note shows. QSO-Pat finds the CAT port and
    the radio's sound card by itself; check them with **Modems → Rig control
    → Test radio**.
-6. **PTT and audio.** **Settings → PTT** (CAT through rigctld is the default
+6. **Winlink's forms.** **Forms & requests → Download the forms** (needs
+   internet, about 3 MB): ICS, FEMA and the rest, kept on the device so they
+   can be filled in and sent over the radio without internet.
+7. **PTT and audio.** **Settings → PTT** (CAT through rigctld is the default
    for the radio profiles; VOX, RTS/DTR, CM108 and GPIO also work), and
    **Settings → In level / Out level**: set the transmit level while sending,
    so the radio's ALC just starts to move.

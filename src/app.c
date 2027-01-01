@@ -395,25 +395,4 @@ screen_t *home_new(void)
 
 /* ---- first run ----------------------------------------------------- */
 
-void first_run(void)
-{
-    ui_message("Welcome to QSO-Pat! Let's set your callsign. You can change everything later in "
-               "Settings.",
-               "Welcome");
-    char *call = ui_prompt("Your callsign", "", PROMPT_UPPER);
-    if (call) {
-        char *t = str_trim(call);
-        str_upper(t);
-        cfg_set_str(&ZL.cfg, "station.callsign", t);
-    }
-    free(call);
-    char *grid = ui_prompt("Grid locator (optional)", "", 0);
-    if (grid && valid_locator(grid)) cfg_set_str(&ZL.cfg, "station.locator", str_trim(grid));
-    free(grid);
-    zl_save();
-    zl_refresh();
-    if (!pat_binary() &&
-        ui_confirm("Pat (the Winlink engine) is not installed. Open Setup to install Pat and the modems?",
-                   NULL))
-        ui_push(setup_new());
-}
+void first_run(void) { guided_setup(); }

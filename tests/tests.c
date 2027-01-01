@@ -2375,6 +2375,22 @@ static void test_sysinfo(void)
     free(text);
 }
 
+/* The guided setup's permissions step: the groups it would add. */
+static void test_missing_groups(void)
+{
+    current = "missing groups";
+    char g[96] = "x";
+    int n = missing_groups(g, sizeof g);
+    CHECK(n >= 0 && n <= 6);
+    CHECK((n == 0) == (*g == 0)); /* cleared, and one name per group */
+    int words = 0;
+    for (char *p = g; *p; p++) words += (p == g || p[-1] == ' ') && *p != ' ';
+    CHECK(words == n);
+    CHECK(missing_groups(NULL, 0) == n);
+    char tiny[4];
+    CHECK(missing_groups(tiny, sizeof tiny) == n && strlen(tiny) < sizeof tiny);
+}
+
 static void test_about(void)
 {
     current = "about";
@@ -2556,6 +2572,7 @@ int main(int argc, char **argv)
     test_borrow(self);
     test_rig();
     test_unkey();
+    test_missing_groups();
     test_about();
     test_report();
 
