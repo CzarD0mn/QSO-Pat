@@ -30,7 +30,16 @@
  *
  * FT-891: the radio's own CP2105 (Enhanced port, interface 0) carries CAT;
  * the Digirig DR-891 passes it through. PTT over CAT (no RTS line on that
- * path), as on the owner's FT-891 + DR-891.
+ * path), as on the owner's FT-891 + DR-891. Menu 08-10 DATA PTT SELECT
+ * must be RTS (nothing opens the Standard port that RTS is on), not DAKY:
+ * with DAKY the DATA jack's PTT pin keyed the radio as ARDOP's audio
+ * started, a few ms before Pat's CAT PTT (QSO-Zero keys CAT before its
+ * audio, so it never saw this), and with both the radio
+ * answers TX2 ("keyed, not by CAT") to Hamlib's check after TX1, Hamlib's
+ * Yaesu code sends TX1 again for the whole transmission, Pat's PTT request
+ * times out and is sent again, and that late TX1 keys the radio for ~0.4 s
+ * with no audio after every frame (seen with an FT-891 into a dummy load,
+ * 2026-12-31: rigctld traced; fixed by 08-10 RTS, or by PTT vox).
  */
 static const radio_t RADIOS[] = {
     {"qmx", "QRP Labs QMX / QMX+", 2057, 2028, 115200, "QMX|QRP_Labs", "/dev/ttyACM0", "QMX|QRP", "USB", 3200, 5.0f,
@@ -49,7 +58,9 @@ static const radio_t RADIOS[] = {
     {"ft891", "Yaesu FT-891 + Digirig", 1036, 0, 9600, "CP2105|CP210", "/dev/ttyUSB0", "Device|C-Media|USB Audio", "PKTUSB",
      0, 100.0f,
      "CAT through the radio's own USB port (CP2105, Enhanced port), PTT over CAT. Menu: 05-06 CAT RATE 9600, 05-08 CAT RTS "
-     "DISABLE, 08-09 DATA IN SELECT REAR, 08-12 DATA BFO USB. Turn the power down for QRP."},
+     "DISABLE, 08-09 DATA IN SELECT REAR, 08-10 DATA PTT SELECT RTS, 08-12 DATA BFO USB. With 08-10 on DAKY the "
+     "DATA jack's PTT pin also keys the radio as ARDOP's audio starts, and it keys again briefly, with no audio, after "
+     "each frame. VOX off for Winlink. Turn the power down for QRP."},
     {"ft817", "Yaesu FT-817 + Digirig", 1020, 0, 4800, "CP210|FTDI|FT232|CH34", "/dev/ttyUSB0", "Device|C-Media|USB Audio",
      "PKTUSB", 0, 5.0f,
      "CAT cable to the ACC jack, audio to the DATA jack. Menu 14 CAT RATE 4800, menu 26 DIG MODE USER-U. "
