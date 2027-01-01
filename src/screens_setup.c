@@ -248,7 +248,7 @@ static int setup_key(screen_t *s, int k)
     int i = x->p.sel;
     if (i == 0) {
         if (ui_confirm("Install Pat, Hamlib, Dire Wolf, ardopcf and Mercury? Needs internet and sudo. "
-                       "Mercury takes a long time to build.",
+                       "Mercury takes a long time to build: a good time to get a coffee.",
                        NULL)) {
             const char *keys[] = {"all"};
             install_components(keys, 1);
@@ -395,7 +395,8 @@ void guided_setup(void)
                   "prebuilt: it takes seconds."},
         {"ax25", "Install AX.25 packet (Dire Wolf)? For VHF/UHF packet gateways; skip it for HF only."},
         {"mercury", "Install the Mercury HF modem? It is built from source: 30 minutes or more on the "
-                    "CardputerZero, and it may need extra swap. Skip it unless you want Mercury."},
+                    "CardputerZero, and it may need extra swap. Skip it unless you want Mercury; if you build "
+                    "it, it's a good time to get a coffee."},
     };
     for (size_t i = 0; i < sizeof modems / sizeof *modems; i++) {
         int c = component_by_key(modems[i].key);
