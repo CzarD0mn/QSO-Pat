@@ -8,7 +8,7 @@ Recommends: alsa-utils, sudo, ca-certificates, curl
 Suggests: libhamlib-utils, direwolf, console-setup-linux
 Section: hamradio
 Priority: optional
-Homepage: https://github.com/CzarD0mn/ZeroLink
+Homepage: https://github.com/CzarD0mn/QSO-Pat
 Description: Winlink email over amateur radio, for the CardputerZero
  QSO-Pat is a small terminal UI for Pat (the Winlink client for Linux) and
  the ARDOP, Mercury and AX.25 soft modems, sized for the M5Stack

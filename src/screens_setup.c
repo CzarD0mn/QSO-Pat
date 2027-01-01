@@ -48,17 +48,6 @@ void install_components(const char *const keys[], int n)
 
 /* ---- doctor -------------------------------------------------------- */
 
-int old_zerolink_installed(void)
-{
-    char *argv[] = {"dpkg-query", "-W", "-f", "${db:Status-Status} ${Homepage}", "zerolink", NULL}, *out = NULL;
-    char *dq = which("dpkg-query");
-    if (!dq) return 0;
-    free(dq);
-    run_capture(argv, NULL, &out, 5000);
-    int r = out && !strcmp(out, "installed https://github.com/CzarD0mn/ZeroLink");
-    free(out);
-    return r;
-}
 
 char *doctor_report(const config_t *c)
 {
@@ -80,7 +69,6 @@ char *doctor_report(const config_t *c)
     else if (hc == 1) sb_printf(&b, "  Hamlib has the QMX and X6200 models (" HAMLIB_LATEST " is newer)\n");
     else if (hc == 0)
         sb_printf(&b, "  ! Hamlib %s: qso-pat install hamlib-latest (Setup) gets " HAMLIB_LATEST "\n", hv);
-    if (old_zerolink_installed()) sb_puts(&b, "  ! " OLD_ZEROLINK_NOTE "\n");
     if (!strcmp(cfg_str(c, "ptt.method", ""), "rigctld")) { /* can Dire Wolf key the radio? */
         strv dw;
         sv_init(&dw);

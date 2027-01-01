@@ -139,7 +139,7 @@ The listing is the `store` section of [`app-builder.json`](../app-builder.json):
 | screenshots | `packaging/store/screenshots/*.png`, six 320×170 PNGs (`tools/store-screenshots.sh` makes them; they show the demo station K1ABC) |
 | icon | `share/applaunch/icon-256.png` (256×256). The launcher's own icons are `share/applaunch/qso-pat*.png`, inside the package |
 | license | GPL-3.0-or-later |
-| share code | `ZLNK` (users type it in the store to find the app; it was free on 2026-12-08) |
+| share code | `QPAT` (users type it in the store to find the app) |
 | permissions | microphone (radio audio in), network (gateways list, telnet, installs), additional hardware (radio, CAT, USB sound card), background service (the modems run as background processes), external display (HDMI) |
 | locales | zh-CN and ja titles and summaries |
 

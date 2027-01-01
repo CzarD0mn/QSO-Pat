@@ -148,11 +148,6 @@ static int g_demo; /* --demo: no menu-entry offer */
 static void start_hook(void)
 {
     if (!*cfg_callsign(&ZL.cfg)) first_run();
-    if (!g_demo && old_zerolink_installed()) ui_notify(OLD_ZEROLINK_NOTE);
-    if (!g_demo && desktop_old_entry_present() && !desktop_entry_present()) {
-        char m[ZL_PATH + 64]; /* ZeroLink's menu entry becomes QSO-Pat's */
-        if (desktop_entry_install(m, sizeof m) == 0) ui_notify("The menu entry is now QSO-Pat's");
-    }
     /* On a desktop, offer a menu entry once (the package can't ship one). */
     if (desktop_session() && !fbterm_active() && !desktop_entry_present() &&
         !cfg_bool(&ZL.cfg, "ui.desktop_offered") && !g_demo) {

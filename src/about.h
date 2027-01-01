@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define ZL_REPO "github.com/CzarD0mn/ZeroLink"
+#define ZL_REPO "github.com/CzarD0mn/QSO-Pat"
 
 /* What build-deb.sh calls the build ("test", "rc", "release") in words.
  * Anything else was built from source by hand. */

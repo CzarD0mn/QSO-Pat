@@ -6,15 +6,6 @@ up to bigger screens too: an HDMI monitor on the CardputerZero, or the
 **ClockworkPi uConsole** (Raspberry Pi CM4/CM5). QSO-Pat is for these ARM
 devices only: the package is arm64, and the installers refuse other machines.
 
-QSO-Pat was called **ZeroLink** up to version 0.5.0. It is a separate
-project from Pat, and from the CardputerZero phone-pairing app that is also
-called ZeroLink. Installing QSO-Pat over ZeroLink 0.5.0 or earlier: your
-settings and logs move to QSO-Pat's folders the first time it starts
-(`~/.config/zerolink` and `~/.local/state/zerolink` become `qso-pat`), and a
-desktop menu entry ZeroLink made becomes QSO-Pat's. Pat's own settings and
-mail don't move. Remove the old package with `sudo apt remove zerolink`;
-QSO-Pat reminds you while it's installed.
-
 QSO-Pat sends and receives Winlink email over amateur radio. It is a small
 terminal UI written in C on top of **[Pat](https://getpat.io)**, the
 Winlink client for Linux, and the soft modems that connect Pat to the radio:

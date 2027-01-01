@@ -34,13 +34,6 @@ if [ "$1" = configure ]; then
     echo "QSO-Pat: to start it from your desktop's menu, run 'qso-pat desktop' once"
     echo "  (as your own user, not root), or answer yes when QSO-Pat offers it."
   fi
-  # QSO-Pat was called ZeroLink until 0.5.0. Another app (for phones) is
-  # also called zerolink, so only ours is pointed out, never removed here.
-  if [ "$(dpkg-query -W -f '${db:Status-Status} ${Homepage}' zerolink 2>/dev/null)" = \
-    "installed https://github.com/CzarD0mn/ZeroLink" ]; then
-    echo "QSO-Pat: ZeroLink, its old name, is still installed. Your settings move over the"
-    echo "  first time QSO-Pat starts. Remove the old one with: sudo apt remove zerolink"
-  fi
   if [ -x /usr/local/bin/qso-pat ]; then
     echo "QSO-Pat: an older copy installed by install.sh is in /usr/local/bin and runs instead"
     echo "  of this package. In that source checkout run:"

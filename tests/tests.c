@@ -239,7 +239,7 @@ static void test_b2f(void)
     CHECK_STR(msg_mid(&m), "VYB2SD3RWTLP");
     CHECK_STR(strip_smtp(msg_header(&m, "To")), "someone@example.com");
     CHECK_STR(msg_header(&m, "Cc"), "N0TEST");
-    CHECK_STR(m.body, "Hello from ZeroLink\nline 2\n");
+    CHECK_STR(m.body, "Hello from QSO-Pat\nline 2\n");
     CHECK(m.date != 0);
     char *r = msg_render(&m);
     CONTAINS(r, "Subj: Test subj");
@@ -387,15 +387,6 @@ static void test_pat_settings(void)
     CHECK(cJSON_IsTrue(obj(obj(pat, "ardop"), "ptt_ctrl")));
     CHECK_STR(ostr(obj(pat, "ardop"), "rig"), PAT_RIG_NAME);
     CHECK(cJSON_IsFalse(obj(obj(pat, "varahf"), "ptt_ctrl"))); /* Mercury keys PTT itself */
-    /* ZeroLink's old rig entry goes, unless something in Pat still uses it */
-    cJSON *oldrig = cJSON_AddObjectToObject(obj(pat, "hamlib_rigs"), "zerolink");
-    cJSON_AddStringToObject(oldrig, "address", "localhost:4532");
-    cJSON_AddStringToObject(cJSON_AddObjectToObject(pat, "test_transport"), "rig", "zerolink");
-    pat_apply_settings(pat, &c);
-    CHECK(obj(obj(pat, "hamlib_rigs"), "zerolink"));
-    cJSON_DeleteItemFromObjectCaseSensitive(pat, "test_transport");
-    pat_apply_settings(pat, &c);
-    CHECK(!obj(obj(pat, "hamlib_rigs"), "zerolink") && obj(obj(pat, "hamlib_rigs"), PAT_RIG_NAME));
     cfg_set_bool(&c, "rig.enabled", 0);
     pat_apply_settings(pat, &c);
     CHECK(!obj(obj(pat, "hamlib_rigs"), PAT_RIG_NAME));
@@ -575,89 +566,6 @@ static void test_desktop(void)
     CHECK(desktop_entry_present());
     CHECK(desktop_entry_remove(m, sizeof m) == 0 && !is_file(p));
 
-    /* ZeroLink's (the old name's) entry is replaced; anyone else's stays */
-    char old[ZL_PATH];
-    snprintf(old, sizeof old, "%s/applications/zerolink.desktop", getenv("XDG_DATA_HOME"));
-    const char *other = "[Desktop Entry]\nName=ZeroLink\nExec=zerolink\n";
-    write_file(old, other, strlen(other), 0644);
-    CHECK(!desktop_old_entry_present());
-    CHECK(desktop_entry_install(m, sizeof m) == 0 && is_file(old)); /* not ours: kept */
-    CHECK(desktop_entry_remove(m, sizeof m) == 0);
-    const char *ours = "[Desktop Entry]\nName=ZeroLink\nExec=/usr/bin/zerolink\nX-ZeroLink-Generated=true\n";
-    write_file(old, ours, strlen(ours), 0644);
-    CHECK(desktop_old_entry_present());
-    CHECK(desktop_entry_install(m, sizeof m) == 0);
-    CHECK(!is_file(old) && is_file(p) && !desktop_old_entry_present());
-    CHECK(desktop_entry_remove(m, sizeof m) == 0);
-}
-
-/* QSO-Pat was called ZeroLink until 0.5.0: its settings and logs move to
- * the new folders once. Not another app's "zerolink" folder, and never
- * over folders QSO-Pat already has. */
-static void test_rename_moves(void)
-{
-    current = "ZeroLink folders move";
-    char root[ZL_PATH], cfgh[ZL_PATH], sth[ZL_PATH], p[ZL_PATH];
-    path_join(root, sizeof root, sandbox, "rename");
-    path_join(cfgh, sizeof cfgh, root, "config");
-    path_join(sth, sizeof sth, root, "state");
-    char *was_c = xstrdup(getenv("XDG_CONFIG_HOME")), *was_s = xstrdup(getenv("XDG_STATE_HOME"));
-    setenv("XDG_CONFIG_HOME", cfgh, 1);
-    setenv("XDG_STATE_HOME", sth, 1);
-    const char *ours = "{\"station\": {\"callsign\": \"K1ABC\"}, \"ptt\": {\"method\": \"rigctld\"}}";
-
-    /* ours: both move */
-    snprintf(p, sizeof p, "%s/zerolink", cfgh);
-    mkdirs(p, 0755);
-    snprintf(p, sizeof p, "%s/zerolink/config.json", cfgh);
-    write_file(p, ours, strlen(ours), 0644);
-    snprintf(p, sizeof p, "%s/zerolink/logs", sth);
-    mkdirs(p, 0755);
-    paths_init();
-    snprintf(p, sizeof p, "%s/qso-pat/config.json", cfgh);
-    char *t = read_file(p, NULL);
-    CHECK(t && strstr(t, "K1ABC"));
-    free(t);
-    snprintf(p, sizeof p, "%s/zerolink", cfgh);
-    CHECK(!is_dir(p));
-    snprintf(p, sizeof p, "%s/qso-pat/logs", sth);
-    CHECK(is_dir(p));
-    snprintf(p, sizeof p, "%s/zerolink", sth);
-    CHECK(!is_dir(p));
-
-    /* QSO-Pat's folder exists now: a later old one is left alone */
-    snprintf(p, sizeof p, "%s/zerolink", cfgh);
-    mkdirs(p, 0755);
-    snprintf(p, sizeof p, "%s/zerolink/config.json", cfgh);
-    const char *later = "{\"station\": {\"callsign\": \"N0CALL\"}, \"ptt\": {}}";
-    write_file(p, later, strlen(later), 0644);
-    paths_init();
-    snprintf(p, sizeof p, "%s/qso-pat/config.json", cfgh);
-    t = read_file(p, NULL);
-    CHECK(t && strstr(t, "K1ABC") && !strstr(t, "N0CALL"));
-    free(t);
-    snprintf(p, sizeof p, "%s/zerolink/config.json", cfgh);
-    CHECK(is_file(p));
-
-    /* not ours (the phone app also called ZeroLink): stays */
-    char cfg2[ZL_PATH];
-    path_join(cfg2, sizeof cfg2, root, "config2");
-    setenv("XDG_CONFIG_HOME", cfg2, 1);
-    snprintf(p, sizeof p, "%s/zerolink", cfg2);
-    mkdirs(p, 0755);
-    snprintf(p, sizeof p, "%s/zerolink/config.json", cfg2);
-    const char *theirs = "{\"paired\": [], \"device\": \"x\"}";
-    write_file(p, theirs, strlen(theirs), 0644);
-    paths_init();
-    CHECK(is_file(p));
-    snprintf(p, sizeof p, "%s/qso-pat", cfg2);
-    CHECK(!is_dir(p));
-
-    setenv("XDG_CONFIG_HOME", was_c, 1);
-    setenv("XDG_STATE_HOME", was_s, 1);
-    free(was_c);
-    free(was_s);
-    paths_init();
 }
 
 /* A modem's readiness is read from /proc/net/tcp: connecting to check
@@ -2482,7 +2390,7 @@ static void test_about(void)
     about_base_version("0.2.0", v, sizeof v);
     CHECK_STR(v, "0.2.0");
     char *t = about_text();
-    CHECK(strstr(t, "github.com/CzarD0mn/ZeroLink\n") != NULL);
+    CHECK(strstr(t, "github.com/CzarD0mn/QSO-Pat\n") != NULL);
     CHECK(strstr(t, "\n  commit ") != NULL);
     CHECK(strstr(t, "\n  Hamlib ") != NULL);
     CHECK(strstr(t, "\nDevice:\n  ") != NULL);
@@ -2625,7 +2533,6 @@ int main(int argc, char **argv)
     test_mixer();
     test_profiles();
     test_desktop();
-    test_rename_moves();
     test_forms();
     test_gps_clock();
     test_port_listening();

@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: QSO-Pat
 Upstream-Contact: CzarD0mn <CzarD0mn@users.noreply.github.com>
-Source: https://github.com/CzarD0mn/ZeroLink
+Source: https://github.com/CzarD0mn/QSO-Pat
 Comment: /usr/bin/qso-pat has libvterm built in (Debian's libvterm-dev,
  statically linked, so the package does not depend on libvterm0):
  Copyright 2008-2023 Paul Evans <leonerd@leonerd.org.uk>, License: MIT;

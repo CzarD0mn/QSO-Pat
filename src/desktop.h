@@ -11,9 +11,6 @@
 char *desktop_entry_text(const char *exe, const char *icon);
 void desktop_entry_path(char *out, size_t n);  /* the per-user file */
 int desktop_entry_present(void);
-/* The menu entry ZeroLink (QSO-Pat's old name) made: desktop_entry_install
- * replaces it. */
-int desktop_old_entry_present(void);                /* per-user or system-wide */
 int desktop_entry_install(char *msg, size_t n); /* 0, or -1 with the reason */
 int desktop_entry_remove(char *msg, size_t n);
 int desktop_session(void); /* running under X11 or Wayland */

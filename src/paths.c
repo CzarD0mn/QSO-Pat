@@ -61,38 +61,11 @@ static void find_scripts(void)
     scopy(scripts, sizeof scripts, sys[0]);
 }
 
-/* QSO-Pat was called ZeroLink until 0.5.0. Its folders move to the new
- * name once, if the new one doesn't exist yet and the old one is ours
- * (another app, for phones, is also called ZeroLink). */
-static int old_is_ours(const char *old, const char *probe, const char *must)
-{
-    char p[ZL_PATH];
-    snprintf(p, sizeof p, "%s/%s", old, probe);
-    if (!must) return is_dir(p);
-    char *t = read_file(p, NULL);
-    int ok = t && strstr(t, must) && strstr(t, "\"ptt\"");
-    free(t);
-    return ok;
-}
-
-static void move_old(const char *now, const char *probe, const char *must)
-{
-    char old[ZL_PATH];
-    scopy(old, sizeof old, now);
-    char *slash = strrchr(old, '/');
-    if (!slash || strcmp(slash + 1, "qso-pat")) return;
-    scopy(slash + 1, sizeof old - (size_t)(slash + 1 - old), "zerolink");
-    if (access(now, F_OK) == 0 || !is_dir(old) || !old_is_ours(old, probe, must)) return;
-    rename(old, now); /* the same parent folder: one rename */
-}
-
 void paths_init(void)
 {
     xdg(cfg_dir, "XDG_CONFIG_HOME", ".config", "qso-pat");
-    move_old(cfg_dir, "config.json", "\"station\"");
     snprintf(cfg_file, sizeof cfg_file, "%s/config.json", cfg_dir);
     xdg(state_dir, "XDG_STATE_HOME", ".local/state", "qso-pat");
-    move_old(state_dir, "logs", NULL);
     snprintf(log_dir, sizeof log_dir, "%s/logs", state_dir);
     snprintf(run_dir, sizeof run_dir, "%s/run", state_dir);
     const char *pc = getenv("QSO_PAT_PAT_CONFIG");

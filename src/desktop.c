@@ -33,17 +33,6 @@ void desktop_entry_path(char *out, size_t n)
     else snprintf(out, n, "%s/.local/share/applications/qso-pat.desktop", home && *home ? home : ".");
 }
 
-int desktop_old_entry_present(void)
-{
-    char p[ZL_PATH];
-    desktop_entry_path(p, sizeof p);
-    scopy(strrchr(p, '/') + 1, sizeof p - (size_t)(strrchr(p, '/') + 1 - p), "zerolink.desktop");
-    char *t = read_file(p, NULL);
-    int r = t && strstr(t, "X-ZeroLink-Generated=true");
-    free(t);
-    return r;
-}
-
 int desktop_entry_present(void)
 {
     char p[ZL_PATH];
@@ -112,12 +101,6 @@ int desktop_entry_install(char *msg, size_t n)
         free(out);
         free(upd);
     }
-    /* The entry ZeroLink (QSO-Pat's old name) made, if it's ours. */
-    char old[ZL_PATH];
-    snprintf(old, sizeof old, "%s/zerolink.desktop", dir);
-    char *ot = read_file(old, NULL);
-    if (ot && strstr(ot, "X-ZeroLink-Generated=true")) unlink(old);
-    free(ot);
     snprintf(msg, n, "Added QSO-Pat to the menu (%s)", path);
     return 0;
 }
