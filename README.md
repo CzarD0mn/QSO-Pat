@@ -6,6 +6,14 @@ up to bigger screens too: an HDMI monitor on the CardputerZero, or the
 **ClockworkPi uConsole** (Raspberry Pi CM4/CM5). QSO-Pat is for these ARM
 devices only: the package is arm64, and the installers refuse other machines.
 
+| Home | Setup & install | Modems | A connect session |
+|---|---|---|---|
+| ![Home menu](packaging/store/screenshots/01-home.png) | ![Setup & install](packaging/store/screenshots/02-setup.png) | ![Modems](packaging/store/screenshots/03-modems.png) | ![A connect session](packaging/store/screenshots/04-session.png) |
+
+The screens as they look on the CardputerZero's 320×170 LCD, from the demo
+mode (`qso-pat --demo`): the station is the example call K1ABC, and the
+gateway N0CALL-10 is a placeholder.
+
 QSO-Pat sends and receives Winlink email over amateur radio. It is a small
 terminal UI written in C on top of **[Pat](https://getpat.io)**, the
 Winlink client for Linux, and the soft modems that connect Pat to the radio:
@@ -17,8 +25,11 @@ Winlink client for Linux, and the soft modems that connect Pat to the radio:
 | AX.25 | [Dire Wolf](https://github.com/wb2osz/direwolf) (Debian) | `ax25+agwpe://` AGW TCP 8000 | VHF/UHF packet |
 | Telnet | none | `telnet` | Internet testing |
 
-None of the modems are bundled. QSO-Pat's **Setup & install** screen runs
-helper scripts that install Pat and each modem on the device (see
+The ARDOP modem (ardopcf) is the one part QSO-Pat bundles: the
+CardputerZero's CM0 runs out of memory building it, so the package carries
+a prebuilt one (the same arm64 package goes on the uConsole). Pat, Mercury,
+Dire Wolf and Hamlib are not bundled: QSO-Pat's **Setup & install** screen
+runs helper scripts that install them on the device (see
 [scripts/](scripts/)). Versions are pinned in
 [scripts/versions.env](scripts/versions.env).
 

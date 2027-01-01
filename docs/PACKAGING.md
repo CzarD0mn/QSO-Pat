@@ -136,7 +136,7 @@ The listing is the `store` section of [`app-builder.json`](../app-builder.json):
 | title (`app_name`) | QSO-Pat |
 | summary / description | Winlink email over ham radio, with Pat and the three modems |
 | categories | Radio & Comms |
-| screenshots | `packaging/store/screenshots/*.png`, six 320×170 PNGs (`tools/store-screenshots.sh` makes them; they show the demo station K1ABC) |
+| screenshots | `packaging/store/screenshots/*.png`, four 320×170 PNGs (home, Setup & install, Modems, a connect session) (`tools/store-screenshots.sh` makes them; they show the demo station K1ABC) |
 | icon | `share/applaunch/icon-256.png` (256×256). The launcher's own icons are `share/applaunch/qso-pat*.png`, inside the package |
 | license | GPL-3.0-or-later |
 | share code | `QPAT` (users type it in the store to find the app) |
