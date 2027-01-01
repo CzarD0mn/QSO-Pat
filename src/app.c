@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "clock.h"
 #include "gps.h"
@@ -42,9 +43,43 @@ void zl_gps_apply(void)
     if (!strcmp(port, "auto")) gps_auto("", dev, sizeof dev, &baud);
     else if (!strcmp(port, "off")) *dev = 0;
     else scopy(dev, sizeof dev, port);
-    if (gps_running() && !strcmp(dev, gps_device())) return;
+    static long running_interval = -1;
+    long interval = cfg_int(&ZL.cfg, "gps.interval", 300);
+    if (gps_running() && !strcmp(dev, gps_device()) && interval == running_interval) return;
     gps_stop();
+    gps_set_interval((int)interval);
+    running_interval = interval;
     if (*dev) gps_start(dev, baud);
+}
+
+void zl_gps_probe(char *b, size_t n, double secs)
+{
+    if (gps_running()) { /* the app is reading it already */
+        zl_gps_status(b, n);
+        return;
+    }
+    const char *port = cfg_str(&ZL.cfg, "gps.port", "auto");
+    char dev[128];
+    int baud = (int)cfg_int(&ZL.cfg, "gps.baud", 115200);
+    if (!strcmp(port, "auto")) gps_auto("", dev, sizeof dev, &baud);
+    else if (!strcmp(port, "off")) *dev = 0;
+    else scopy(dev, sizeof dev, port);
+    *b = 0;
+    if (!*dev) return;
+    double q = gps_quiet_s;
+    gps_quiet_s = secs < 3 ? secs : 3; /* silence shows sooner */
+    gps_set_interval(0);
+    if (gps_start(dev, baud) == 0) {
+        gps_state_t g;
+        double t0 = clk_mono();
+        do {
+            usleep(100000);
+            gps_get(&g);
+        } while (!(g.fix && g.sats) && clk_mono() - t0 < secs);
+    }
+    zl_gps_status(b, n);
+    gps_stop();
+    gps_quiet_s = q;
 }
 
 void zl_gps_status(char *b, size_t n)
@@ -59,7 +94,11 @@ void zl_gps_status(char *b, size_t n)
     gps_data_t d = gps_data();
     if (d == GPS_DATA_NONE) snprintf(b, n, "GPS: no data from %s", gps_device());
     else if (d == GPS_DATA_BAD) snprintf(b, n, "GPS: unreadable data (baud?)");
-    else if (g.fix) snprintf(b, n, "GPS %s, %d sats", g.grid, g.sats);
+    else if (g.fix) {
+        long age = (long)(clk_mono() - g.fix_mono);
+        if (age >= 90) snprintf(b, n, "GPS %s, %d sats, %ld min ago", g.grid, g.sats, age / 60);
+        else snprintf(b, n, "GPS %s, %d sats", g.grid, g.sats);
+    }
     else snprintf(b, n, "GPS: no fix yet%s", g.sats ? "" : " (needs sky)");
 }
 

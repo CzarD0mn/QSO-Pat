@@ -59,7 +59,11 @@ helper scripts that install Pat and each modem on the device (see
   it). **Settings → GPS**, default **auto**: gpsd when it is reading a GPS
   (the uConsole's HackerGadgets AIO v2, or a USB GPS; gpsd keeps sharing it
   with other programs), else the CardputerZero's LoRa/GPS cap on
-  `/dev/serial0` at 115200, whose 5 V power QSO-Pat switches on. A GPS fix
+  `/dev/serial0` at 115200, whose 5 V power QSO-Pat switches on.
+  **Settings → GPS check** (default every 5 minutes; 30 s to 30 min, or
+  continuous) sets how often it reads the time and position: each check
+  closes the GPS again once it has them. `qso-pat doctor` reads the GPS for
+  a few seconds and reports the fix. A GPS fix
   also fills the forms' GPS position tags, and **Settings → Grid** offers
   the GPS's grid square. The reader comes from QSO-Zero. Local times use the
   system time zone (`sudo timedatectl set-timezone America/New_York`, for

@@ -61,9 +61,11 @@ void clk_gps_sample(double gps_utc, double mono_at_second)
     pthread_mutex_unlock(&g_lock);
 }
 
-/* GPS time counts while it is fresh: 10 minutes after the last fix (a
- * monotonic clock barely drifts in that time). */
-static int gps_fresh(void) { return g_have_gps && clk_mono() - g_last_gps_mono < 600; }
+/* GPS time counts while it is fresh: g_hold seconds after the last fix (a
+ * monotonic clock drifts a few ms an hour at most). */
+static double g_hold = 600;
+void clk_set_hold(double seconds) { g_hold = seconds; }
+static int gps_fresh(void) { return g_have_gps && clk_mono() - g_last_gps_mono < g_hold; }
 
 double clk_now(void)
 {

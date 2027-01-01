@@ -94,7 +94,7 @@ char *doctor_report(const config_t *c)
     }
     /* the clock forms use, and the GPS */
     char gs[160];
-    zl_gps_status(gs, sizeof gs);
+    zl_gps_probe(gs, sizeof gs, 5);
     sb_printf(&b, "\nClock: %s (GPS = GPS time, NET = network time, SYS = neither)\n",
               clk_source_name(clk_source()));
     sb_printf(&b, "  GPS setting %s%s%s\n", cfg_str(c, "gps.port", "auto"), *gs ? ": " : "", gs);
@@ -732,6 +732,38 @@ static void e_gpsbaud(screen_t *s)
     zl_gps_apply();
 }
 
+static int vis_gpsint(screen_t *s)
+{
+    (void)s;
+    return strcmp(cfg_str(&ZL.cfg, "gps.port", "auto"), "off") != 0;
+}
+static const long GPS_INTERVALS[] = {0, 30, 60, 300, 600, 900, 1800};
+static const char *const GPS_INTERVAL_NAMES[] = {"continuous", "30 s", "1 min", "5 min", "10 min", "15 min", "30 min"};
+static void v_gpsint(screen_t *s, char *b, size_t n)
+{
+    (void)s;
+    long v = cfg_int(&ZL.cfg, "gps.interval", 300);
+    for (int i = 0; i < 7; i++)
+        if (v == GPS_INTERVALS[i]) {
+            snprintf(b, n, "every %s", GPS_INTERVAL_NAMES[i]);
+            if (!i) scopy(b, n, "continuous");
+            return;
+        }
+    snprintf(b, n, "every %ld s", v);
+}
+static void e_gpsint(screen_t *s)
+{
+    (void)s;
+    int cur = 3;
+    for (int i = 0; i < 7; i++)
+        if (cfg_int(&ZL.cfg, "gps.interval", 300) == GPS_INTERVALS[i]) cur = i;
+    int c = ui_choose("Check the GPS every (time and position)", GPS_INTERVAL_NAMES, 7, cur);
+    if (c < 0) return;
+    cfg_set_int(&ZL.cfg, "gps.interval", GPS_INTERVALS[c]);
+    changed();
+    zl_gps_apply();
+}
+
 static void e_grid(screen_t *s)
 {
     (void)s;
@@ -1073,6 +1105,7 @@ static const field_t SETTINGS_FIELDS[] = {
     {"Grid", v_grid, e_grid, NULL},
     {"GPS", v_gps, e_gps, NULL},
     {"GPS baud", v_gpsbaud, e_gpsbaud, vis_gpsbaud},
+    {"GPS check", v_gpsint, e_gpsint, vis_gpsint},
     {"Password", v_pw, e_pw, NULL},
     {"Profile", v_profile, e_profile, NULL},
     {"Audio in", v_in, e_in, NULL},

@@ -1796,6 +1796,29 @@ static void test_gps_clock(void)
     gps_stop();
     gps_quiet_s = q;
     close(mfd);
+    /* checks at an interval: the port closes once it has the time and a
+     * position, the fix stays, and it opens again at the next check */
+    mfd = posix_openpt(O_RDWR | O_NOCTTY);
+    grantpt(mfd), unlockpt(mfd);
+    clk_init();
+    gps_set_interval(2);
+    CHECK(gps_start(ptsname(mfd), 9600) == 0 && !gps_idle());
+    nmea(l, sizeof l, "GPRMC,010203.00,A,3530.000,N,08330.000,W,0.0,0.0,020126,,,A");
+    char l2[128];
+    nmea(l2, sizeof l2, "GPGGA,010203.00,3530.000,N,08330.000,W,1,09,1.0,10.0,M,0.0,M,,");
+    snprintf(line, sizeof line, "%s\r\n%s\r\n", l, l2);
+    CHECK(write(mfd, line, strlen(line)) == (ssize_t)strlen(line));
+    double t0 = clk_mono();
+    while (!gps_idle() && clk_mono() - t0 < 3) usleep(20000);
+    CHECK(gps_idle());
+    gps_get(&g);
+    CHECK(g.fix && g.sats == 9 && gps_data() == GPS_DATA_OK && clk_source() == CLK_GPS);
+    t0 = clk_mono();
+    while (gps_idle() && clk_mono() - t0 < 4) usleep(20000);
+    CHECK(!gps_idle()); /* the next check */
+    gps_stop();
+    gps_set_interval(0);
+    close(mfd);
     CHECK(gps_start("/nonexistent/ttyGPS", 9600) == -1 && !gps_running());
     CONTAINS(gps_error(), "not there");
 

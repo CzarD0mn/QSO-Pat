@@ -32,7 +32,19 @@ static char g_dev[128];
 static char g_err[128];
 static double g_rx_at, g_ok_at; /* last byte / last good sentence (or the start) */
 static int g_cap;               /* reading the cap's GPS: its power is ours to switch on */
+static int g_baud;
+static int g_poll_s;             /* 0 = read all the time */
+static volatile int g_idle;      /* between checks: port closed */
+static gps_data_t g_last_data;   /* what the last check got */
+static int g_poll_time;          /* this check has set the clock */
 double gps_quiet_s = 15;
+
+void gps_set_interval(int poll_s)
+{
+    g_poll_s = poll_s < 0 ? 0 : poll_s;
+    clk_set_hold(g_poll_s ? g_poll_s + 300 : 600);
+}
+int gps_idle(void) { return g_idle; }
 
 const char *gps_error(void) { return g_err; }
 const char *gps_device(void) { return g_dev; }
@@ -40,6 +52,7 @@ int gps_running(void) { return g_run; }
 
 gps_data_t gps_data(void)
 {
+    if (g_run && g_idle) return g_last_data;
     pthread_mutex_lock(&g_lock);
     double now = clk_mono(), rx = now - g_rx_at, ok = now - g_ok_at;
     pthread_mutex_unlock(&g_lock);
@@ -171,6 +184,7 @@ void gps_feed_line(const char *line, double burst_start)
             g_st.time_valid = valid;
             if (valid && !g_burst_used && burst_start > 0) {
                 g_burst_used = 1;
+                g_poll_time = 1;
                 pthread_mutex_unlock(&g_lock);
                 clk_gps_sample(utc, burst_start - g_latency);
                 pthread_mutex_lock(&g_lock);
@@ -182,6 +196,7 @@ void gps_feed_line(const char *line, double burst_start)
                 g_st.lat = la;
                 g_st.lon = lo;
                 g_st.fix = 1;
+                g_st.fix_mono = clk_mono();
                 latlon_to_grid(la, lo, g_st.grid);
             }
         } else g_st.fix = 0;
@@ -330,13 +345,59 @@ void gps_auto(const char *root, char *dev, size_t n, int *baud)
     *dev = 0;
 }
 
+static int open_source(void);
+
+/* A check is over: close the port until the next one. */
+static void end_check(void)
+{
+    gps_data_t d = gps_data();
+    pthread_mutex_lock(&g_lock);
+    if (!g_poll_time) g_st.fix = 0; /* no fix this time */
+    pthread_mutex_unlock(&g_lock);
+    g_last_data = d;
+    if (g_fd >= 0) close(g_fd);
+    g_fd = -1;
+    g_idle = 1;
+}
+
 static void *gps_thread(void *arg)
 {
     (void)arg;
     char line[160];
     size_t ll = 0;
     double burst = 0, last_byte = 0, retry_at = 0, power_at = clk_mono();
+    double check_at = clk_mono(), next_check = 0;
     while (g_run) {
+        if (g_idle) { /* between checks */
+            if (clk_mono() < next_check) {
+                usleep(200000);
+                continue;
+            }
+            g_poll_time = 0;
+            pthread_mutex_lock(&g_lock);
+            g_rx_at = g_ok_at = check_at = clk_mono();
+            pthread_mutex_unlock(&g_lock);
+            ll = 0;
+            if (g_cap) cap_power();
+            g_idle = 0;
+            if (open_source() < 0) { /* try again at the next check */
+                g_last_data = GPS_DATA_NONE;
+                g_idle = 1;
+                next_check = check_at + g_poll_s;
+                continue;
+            }
+        }
+        if (g_poll_s) { /* a check ends with the time and a position, or after 2 minutes */
+            gps_state_t s;
+            gps_get(&s);
+            double now = clk_mono();
+            if ((g_poll_time && s.fix && (s.sats || now - check_at > 3)) || now - check_at > 120 ||
+                (now - check_at > gps_quiet_s && gps_data() == GPS_DATA_NONE)) {
+                end_check();
+                next_check = check_at + g_poll_s;
+                continue;
+            }
+        }
         if (gps_data() == GPS_DATA_NONE) { /* silent: the last fix no longer stands */
             pthread_mutex_lock(&g_lock);
             g_st.fix = g_st.time_valid = g_st.sats = 0;
@@ -345,6 +406,10 @@ static void *gps_thread(void *arg)
                 power_at = clk_mono();
                 cap_power(); /* another program switched it off */
             }
+        }
+        if (g_fd < 0 && !g_gpsd[0]) { /* the serial port failed to reopen */
+            usleep(200000);
+            continue;
         }
         if (g_fd < 0) { /* gpsd went away: reconnect every 5 s */
             if (clk_mono() < retry_at) {
@@ -393,6 +458,16 @@ static void *gps_thread(void *arg)
     return NULL;
 }
 
+/* open the serial port or connect to gpsd, as gps_start set up */
+static int open_source(void)
+{
+    if (g_gpsd[0]) {
+        g_fd = gpsd_connect(g_gpsd);
+        if (g_fd < 0) snprintf(g_err, sizeof g_err, "gpsd not answering on %s", g_gpsd);
+    } else g_fd = open_serial(g_dev, g_baud);
+    return g_fd < 0 ? -1 : 0;
+}
+
 int gps_start(const char *dev, int baud)
 {
     gps_stop();
@@ -403,17 +478,17 @@ int gps_start(const char *dev, int baud)
     g_cap = is_cap_port(dev);
     if (g_cap) cap_power();
     g_gpsd[0] = g_gpsd_dev[0] = 0;
+    g_baud = baud;
+    g_idle = 0;
+    g_poll_time = 0;
+    g_last_data = GPS_DATA_OK;
     if (!strncmp(dev, "gpsd", 4) && (dev[4] == 0 || dev[4] == ':')) {
         if (dev[4] == ':' && dev[5] == '/') {
             snprintf(g_gpsd_dev, sizeof g_gpsd_dev, "%s", dev + 5);
             snprintf(g_gpsd, sizeof g_gpsd, "127.0.0.1:2947");
         } else snprintf(g_gpsd, sizeof g_gpsd, "%s", dev[4] == ':' ? dev + 5 : "127.0.0.1:2947");
-        g_fd = gpsd_connect(g_gpsd);
-        if (g_fd < 0) {
-            snprintf(g_err, sizeof g_err, "gpsd not answering on %s", g_gpsd);
-            return -1;
-        }
-    } else if ((g_fd = open_serial(dev, baud)) < 0) return -1;
+    }
+    if (open_source() < 0) return -1;
     g_run = 1;
     if (pthread_create(&g_thr, NULL, gps_thread, NULL)) {
         g_run = 0;
@@ -432,6 +507,7 @@ void gps_stop(void)
     pthread_join(g_thr, NULL);
     if (g_fd >= 0) close(g_fd);
     g_fd = -1;
+    g_idle = 0;
     gps_reset();
 }
 

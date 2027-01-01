@@ -21,5 +21,8 @@ int clk_sys_synced(void);                    /* the kernel says network time kee
  * GPS has the time, network time doesn't keep the clock, and they differ by
  * 2 s or more (Pat dates messages by the system clock). 0 otherwise. */
 long clk_sys_error(void);
+/* How long GPS time counts after the last fix (default 600 s): the GPS
+ * check interval plus a margin. */
+void clk_set_hold(double seconds);
 
 #endif

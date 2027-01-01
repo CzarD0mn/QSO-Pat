@@ -24,6 +24,9 @@ void zl_gps_apply(void);  /* start, change or stop the GPS reader (gps.port) */
 /* The GPS and clock in a few words, e.g. "GPS FN42ab, 7 sats" or "GPS: no
  * data from /dev/serial0"; "" with the GPS off. */
 void zl_gps_status(char *b, size_t n);
+/* The same, reading the GPS for up to secs seconds when the app isn't
+ * reading it already (qso-pat doctor). */
+void zl_gps_probe(char *b, size_t n, double secs);
 void zl_save(void);        /* save settings, regenerate modem configs, sync Pat */
 const char *zl_call(void); /* callsign or NOCALL */
 int zl_layout_pref(void);

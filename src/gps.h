@@ -16,6 +16,7 @@ typedef struct {
     char grid[7]; /* 6-character Maidenhead */
     double last_utc;
     int time_valid;
+    double fix_mono; /* clk_mono() of the last fix */
 } gps_state_t;
 
 /* What the port is giving. A receiver sends every second even with no
@@ -32,9 +33,14 @@ extern double gps_quiet_s; /* 15; shorter in tests */
 int gps_start(const char *dev, int baud);
 void gps_stop(void);
 int gps_running(void);
+/* Check the GPS every poll_s seconds (0: read all the time). Each check
+ * opens the port (or gpsd), waits for the time and a position (at most
+ * 2 minutes), then closes it until the next one. Set before gps_start. */
+void gps_set_interval(int poll_s);
+int gps_idle(void); /* between checks */
 const char *gps_device(void); /* what gps_start was given */
 const char *gps_error(void);  /* why the last gps_start failed */
-gps_data_t gps_data(void);
+gps_data_t gps_data(void); /* between checks: what the last check got */
 void gps_get(gps_state_t *out);
 
 /* The GPS to use for the setting "auto": gpsd when it reads a GPS (the
