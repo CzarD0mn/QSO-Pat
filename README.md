@@ -50,6 +50,20 @@ helper scripts that install Pat and each modem on the device (see
   mobile stations, a station's position, and saildocs news and GRIB weather
   files around your grid square. The reply comes in on a later connect.
   Request codes come from KM4ACK's Pat Menu.
+- **GPS and clock**: forms take their date and time from QSO-Pat's clock.
+  With a GPS it runs on GPS time (shown as **GPS** in the status panel),
+  otherwise on the system clock: **NET** when network time keeps it right,
+  **SYS** (in warning colour) when nothing does. QSO-Pat never changes the
+  system clock; if the GPS shows it is 2 s or more off with no network
+  time, the status panel and `qso-pat doctor` say so (Pat dates messages by
+  it). **Settings → GPS**, default **auto**: gpsd when it is reading a GPS
+  (the uConsole's HackerGadgets AIO v2, or a USB GPS; gpsd keeps sharing it
+  with other programs), else the CardputerZero's LoRa/GPS cap on
+  `/dev/serial0` at 115200, whose 5 V power QSO-Pat switches on. A GPS fix
+  also fills the forms' GPS position tags, and **Settings → Grid** offers
+  the GPS's grid square. The reader comes from QSO-Zero. Local times use the
+  system time zone (`sudo timedatectl set-timezone America/New_York`, for
+  example).
 - **Connect**: choose ARDOP, Mercury, AX.25 or Telnet, then pick a gateway
   from `pat rmslist` (sorted by distance when your grid square is set) or
   from saved favorites. QSO-Pat starts the right modem, runs `pat connect`

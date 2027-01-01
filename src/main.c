@@ -10,6 +10,8 @@
 #include <unistd.h>
 
 #include "about.h"
+#include "clock.h"
+#include "gps.h"
 #include "demo.h"
 #include "desktop.h"
 #include "fbdev.h"
@@ -180,11 +182,13 @@ static int run_ui(void *unused)
     (void)unused;
     setlocale(LC_ALL, ""); /* again: the framebuffer host may have set a UTF-8 locale */
     ui_hooks_t hooks = {zl_header, zl_sidebar, zl_refresh, 2000, zl_layout_pref};
+    zl_gps_apply();
     zl_refresh();
     ui_init(&hooks);
     ui_on_terminate(terminate_hook);
     ui_run(home_new(), start_hook);
     ui_end();
+    gps_stop();
     if (cfg_bool(&ZL.cfg, "ui.stop_modems_on_exit")) svc_stop_all();
     return 0;
 }
@@ -226,6 +230,8 @@ int main(int argc, char **argv)
         }
     }
     g_demo = demo;
+    clk_init();
+    ZL.no_gps = demo;
     if (demo) {
         const char *root = demo_setup();
         if (!root) {

@@ -14,11 +14,16 @@ typedef struct {
     int count_in, count_out;
     int displays;
     char display_names[64];
+    int no_gps; /* demo mode and tests: leave the GPS alone */
 } zl_t;
 
 extern zl_t ZL;
 
 void zl_refresh(void);     /* re-read modem, mailbox and display status */
+void zl_gps_apply(void);  /* start, change or stop the GPS reader (gps.port) */
+/* The GPS and clock in a few words, e.g. "GPS FN42ab, 7 sats" or "GPS: no
+ * data from /dev/serial0"; "" with the GPS off. */
+void zl_gps_status(char *b, size_t n);
 void zl_save(void);        /* save settings, regenerate modem configs, sync Pat */
 const char *zl_call(void); /* callsign or NOCALL */
 int zl_layout_pref(void);

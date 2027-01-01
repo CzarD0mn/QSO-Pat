@@ -65,6 +65,8 @@ typedef struct {
     const char *grid;          /* GridSquare (station locator), may be "" */
     time_t now;
     long seq;                  /* SeqNum after this form's Seqinc */
+    int has_pos;               /* a GPS position for the GPS tags */
+    double lat, lon;
 } wform_ctx_t;
 
 /* Today's date and time for the form's date/time fields that are empty. */

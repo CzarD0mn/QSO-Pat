@@ -7,7 +7,9 @@
 #include <unistd.h>
 
 #include "about.h"
+#include "clock.h"
 #include "forms.h"
+#include "gps.h"
 #include "pat.h"
 #include "paths.h"
 #include "zl.h"
@@ -83,8 +85,13 @@ static void form_context(formfill_t *x, wform_ctx_t *c, char *prog, size_t pn, c
     c->program = prog;
     c->forms_version = ver;
     c->grid = cfg_str(&ZL.cfg, "station.locator", "");
-    c->now = time(NULL);
+    c->now = clk_time(); /* GPS time when there is a fix */
     c->seq = forms_seq_get() + x->f.seqinc;
+    gps_state_t g;
+    gps_get(&g);
+    c->has_pos = g.fix;
+    c->lat = g.lat;
+    c->lon = g.lon;
 }
 
 static void formfill_draw(screen_t *s, WINDOW *w, int h, int wd)
@@ -224,7 +231,7 @@ static screen_t *formfill_new(const char *path)
         ui_message(err, "Form");
         return NULL;
     }
-    wform_prefill(&x->f, time(NULL));
+    wform_prefill(&x->f, clk_time());
     x->vis = xcalloc((size_t)(x->f.n + 1), sizeof *x->vis);
     for (int i = 0; i < x->f.n; i++)
         if (!x->f.f[i].hidden) x->vis[x->nvis++] = i;

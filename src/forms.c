@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "forms.h"
 
+#include "gps.h"
+
 #include <ctype.h>
 #include <dirent.h>
 #include <math.h>
@@ -988,10 +990,19 @@ void wform_build(wform_t *f, const wform_ctx_t *c, wform_msg_t *m)
     strftime(s, sizeof s, "%A", &lt), tag(&b, "Day", s);
     strftime(s, sizeof s, "%A", &ut), tag(&b, "UDay", s);
     tag(&b, "GridSquare", c->grid);
-    tag(&b, "GPSValid", "NO");
-    static const char *const gps[] = {"GPS", "GPS_DECIMAL", "GPS_SIGNED_DECIMAL", "Latitude", "Longitude",
-                                      "GPSLatitude", "GPSLongitude", NULL};
-    for (int i = 0; gps[i]; i++) tag(&b, gps[i], "");
+    /* the GPS tags as Pat makes them from gpsd */
+    tag(&b, "GPSValid", c->has_pos ? "YES" : "NO");
+    if (c->has_pos) {
+        gps_format(2, c->lat, c->lon, s, sizeof s), tag(&b, "GPS", s);
+        gps_format(1, c->lat, c->lon, s, sizeof s), tag(&b, "GPS_DECIMAL", s);
+        gps_format(0, c->lat, c->lon, s, sizeof s), tag(&b, "GPS_SIGNED_DECIMAL", s);
+        snprintf(s, sizeof s, "%.4f", c->lat), tag(&b, "Latitude", s), tag(&b, "GPSLatitude", s);
+        snprintf(s, sizeof s, "%.4f", c->lon), tag(&b, "Longitude", s), tag(&b, "GPSLongitude", s);
+    } else {
+        static const char *const gps[] = {"GPS", "GPS_DECIMAL", "GPS_SIGNED_DECIMAL", "Latitude", "Longitude",
+                                          "GPSLatitude", "GPSLongitude", NULL};
+        for (int i = 0; gps[i]; i++) tag(&b, gps[i], "");
+    }
     tag(&b, "InternetAvailable", "NO");
     tag(&b, "MsgIsReply", "False");
     tag(&b, "MsgIsForward", "False");

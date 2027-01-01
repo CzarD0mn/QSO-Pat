@@ -20,6 +20,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "../src/about.h"
@@ -40,7 +41,9 @@
 #include "../src/modems.h"
 #include "../src/pat.h"
 #include "../src/report.h"
+#include "../src/clock.h"
 #include "../src/forms.h"
+#include "../src/gps.h"
 #include "../src/paths.h"
 #include "../src/sysinfo.h"
 #include "../src/util.h"
@@ -1484,7 +1487,7 @@ static void test_forms(void)
     sv_clear(&dirs);
     snprintf(p, sizeof p, "%s/Test Forms", root);
     forms_list(p, &dirs, &forms);
-    CHECK(forms.n == 3 && !strcmp(forms.v[0], "READ ME.txt") && !strcmp(forms.v[2], "Test 213.txt"));
+    CHECK(forms.n == 4 && !strcmp(forms.v[1], "READ ME.txt") && !strcmp(forms.v[3], "Test 213.txt"));
     sv_clear(&forms);
     CHECK(forms_search(root, "213", &forms) == 1);
     CHECK(forms.n == 1 && !strcmp(forms.v[0], "Test Forms/Test 213.txt"));
@@ -1537,7 +1540,7 @@ static void test_forms(void)
         free(x->value);
         x->value = xstrdup(set[i][1]);
     }
-    wform_ctx_t c = {"K1ABC", "QSO-Pat 9.9", "1.0.0", "FN42", when, 7};
+    wform_ctx_t c = {"K1ABC", "QSO-Pat 9.9", "1.0.0", "FN42", when, 7, 0, 0, 0};
     wform_msg_t m;
     wform_build(&f, &c, &m);
     CHECK_STR(m.to, "W1AW");
@@ -1651,6 +1654,184 @@ static void test_forms(void)
     setenv("PATH", old, 1);
     free(old);
     pat_binary_reset();
+}
+
+/* An NMEA sentence with its checksum. */
+static void nmea(char *out, size_t n, const char *body)
+{
+    unsigned cs = 0;
+    for (const char *p = body; *p; p++) cs ^= (unsigned char)*p;
+    snprintf(out, n, "$%s*%02X", body, cs);
+}
+
+static void wait_gps(int fix, double secs)
+{
+    double t0 = clk_mono();
+    gps_state_t g;
+    do {
+        usleep(20000);
+        gps_get(&g);
+    } while (g.fix != fix && clk_mono() - t0 < secs);
+}
+
+/* GPS time and position (from QSO-Zero's reader): the clock forms use. */
+static void test_gps_clock(void)
+{
+    current = "GPS and clock";
+    char l[128], g7[7], s[64];
+    clk_init();
+    gps_reset();
+    CHECK(clk_source() != CLK_GPS);
+    CHECK(fabs(clk_now() - (double)time(NULL)) < 2);
+
+    latlon_to_grid(42.5, -71.0, g7);
+    CHECK_STR(g7, "FN42mm");
+    gps_format(0, 41.1234, -73.4567, s, sizeof s);
+    CHECK_STR(s, "41.1234 -73.4567");
+    gps_format(1, 41.1234, -73.4567, s, sizeof s);
+    CHECK_STR(s, "41.1234N 73.4567W");
+    gps_format(2, 46.3795, -121.5835, s, sizeof s);
+    CHECK_STR(s, "46-22.77N 121-35.01W");
+
+    /* no fix yet: time not trusted */
+    nmea(l, sizeof l, "GPRMC,123519.00,V,,,,,,,010126,,,N");
+    gps_feed_line(l, clk_mono());
+    gps_state_t g;
+    gps_get(&g);
+    CHECK(!g.fix && !g.time_valid && clk_source() != CLK_GPS);
+    /* a bad checksum is ignored */
+    gps_feed_line("$GPRMC,123519.00,A,4230.000,N,07100.000,W,0.0,0.0,010126,,,A*00", clk_mono());
+    gps_get(&g);
+    CHECK(!g.fix);
+    /* a fix: 2026-01-01 12:35:19 UTC, 42.5 N 71 W */
+    nmea(l, sizeof l, "GNRMC,123519.00,A,4230.000,N,07100.000,W,0.0,0.0,010126,,,A");
+    gps_feed_line(l, clk_mono());
+    nmea(l, sizeof l, "GNGGA,123519.00,4230.000,N,07100.000,W,1,07,1.0,10.0,M,0.0,M,,");
+    gps_feed_line(l, clk_mono());
+    gps_get(&g);
+    CHECK(g.fix && g.sats == 7 && fabs(g.lat - 42.5) < 1e-6 && fabs(g.lon + 71) < 1e-6);
+    CHECK_STR(g.grid, "FN42mm");
+    CHECK(clk_source() == CLK_GPS);
+    /* 2026-01-01 12:35:19 = 1767270919, plus the time since the burst (and 50 ms latency) */
+    CHECK(fabs(clk_now() - 1767270919.05) < 1);
+    CHECK(clk_time() >= 1767270919 && clk_time() <= 1767270920);
+    CHECK(fabs(clk_offset() + ((double)time(NULL) - 1767270919)) < 2);
+    if (!clk_sys_synced()) CHECK(clk_sys_error() != 0); /* this system clock is years off that GPS */
+    else CHECK(clk_sys_error() == 0);
+
+    /* the form's GPS tags, as Pat makes them */
+    char root[ZL_PATH], p[ZL_PATH], err[256];
+    scopy(root, sizeof root, "fixtures/forms");
+    snprintf(p, sizeof p, "%s/Test Forms/GPS.txt", root);
+    wform_t f;
+    CHECK(wform_load(p, root, &f, err, sizeof err) == 0);
+    wform_ctx_t c = {"K1ABC", "QSO-Pat 9.9", "1.0.0", "FN42", clk_time(), 0, 1, g.lat, g.lon};
+    wform_msg_t m;
+    wform_build(&f, &c, &m);
+    CHECK_STR(m.body, "YES|42-30.00N 071-00.00W|42.5000N 71.0000W|42.5000 -71.0000|42.5000|-71.0000|12:35:19Z");
+    wform_msg_free(&m);
+    c.has_pos = 0;
+    wform_build(&f, &c, &m);
+    CHECK(starts_with(m.body, "NO||||||"));
+    wform_msg_free(&m);
+    wform_free(&f);
+
+    /* "auto": the cap's port when its power switch exists, else none */
+    char fake[ZL_PATH], dev[64];
+    int baud = 0;
+    path_join(fake, sizeof fake, sandbox, "gpsroot");
+    gps_auto(fake, dev, sizeof dev, &baud);
+    CHECK_STR(dev, "");
+    snprintf(p, sizeof p, "%s/sys/class/leds/ext_5v_out", fake);
+    mkdirs(p, 0755);
+    snprintf(p, sizeof p, "%s%s", fake, GPS_CAP_POWER);
+    write_file(p, "0\n", 2, 0644);
+    gps_auto(fake, dev, sizeof dev, &baud);
+    CHECK_STR(dev, GPS_CAP_PORT);
+    CHECK(baud == 115200);
+    /* the power switch: off -> switched on; on -> left alone */
+    CHECK(gps_power_on(p) == 1);
+    char *v = read_file(p, NULL);
+    CHECK(v && v[0] == '1');
+    free(v);
+    CHECK(gps_power_on(p) == 0);
+    CHECK(gps_power_on("/nonexistent/brightness") == -1);
+
+    /* a serial GPS: NMEA through a pty, read by the thread */
+    clk_init();
+    gps_reset();
+    int mfd = posix_openpt(O_RDWR | O_NOCTTY);
+    CHECK(mfd >= 0 && grantpt(mfd) == 0 && unlockpt(mfd) == 0);
+    char *slave = ptsname(mfd);
+    CHECK(gps_start(slave, 9600) == 0 && gps_running());
+    CHECK_STR(gps_device(), slave);
+    nmea(l, sizeof l, "GPRMC,010203.00,A,3530.000,N,08330.000,W,0.0,0.0,020126,,,A");
+    char line[160];
+    snprintf(line, sizeof line, "%s\r\n", l);
+    CHECK(write(mfd, line, strlen(line)) == (ssize_t)strlen(line));
+    wait_gps(1, 3);
+    gps_get(&g);
+    CHECK(g.fix && !strcmp(g.grid, "EM85gm"));
+    CHECK(gps_data() == GPS_DATA_OK);
+    CHECK(fabs(clk_now() - 1767315723) < 2); /* 2026-01-02 01:02:03 */
+    gps_stop();
+    CHECK(!gps_running());
+    gps_get(&g);
+    CHECK(!g.fix);
+    close(mfd);
+    /* silence means no data */
+    mfd = posix_openpt(O_RDWR | O_NOCTTY);
+    grantpt(mfd), unlockpt(mfd);
+    double q = gps_quiet_s;
+    gps_quiet_s = 0.3;
+    CHECK(gps_start(ptsname(mfd), 115200) == 0);
+    usleep(600000);
+    CHECK(gps_data() == GPS_DATA_NONE);
+    snprintf(line, sizeof line, "garbage at the wrong baud\r\n");
+    for (int i = 0; i < 8; i++) {
+        CHECK(write(mfd, line, strlen(line)) > 0);
+        usleep(50000);
+    }
+    CHECK(gps_data() == GPS_DATA_BAD);
+    gps_stop();
+    gps_quiet_s = q;
+    close(mfd);
+    CHECK(gps_start("/nonexistent/ttyGPS", 9600) == -1 && !gps_running());
+    CONTAINS(gps_error(), "not there");
+
+    /* gpsd: asked to WATCH with NMEA, its sentences read the same way */
+    int port = free_port();
+    int ls = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    CHECK(bind(ls, (struct sockaddr *)&a, sizeof a) == 0 && listen(ls, 2) == 0);
+    pid_t kid = fork();
+    if (kid == 0) {
+        int cfd = accept(ls, NULL, NULL);
+        char req[256] = "";
+        ssize_t r = read(cfd, req, sizeof req - 1);
+        if (r > 0 && strstr(req, "?WATCH=") && strstr(req, "\"nmea\":true")) {
+            char body[128], out[256];
+            nmea(body, sizeof body, "GPRMC,235959.00,A,4000.000,S,17500.000,E,0.0,0.0,311226,,,A");
+            snprintf(out, sizeof out, "{\"class\":\"VERSION\"}\n%s\r\n", body);
+            if (write(cfd, out, strlen(out)) < 0) _exit(1);
+        }
+        sleep(3);
+        _exit(0);
+    }
+    close(ls);
+    clk_init();
+    char gd[64];
+    snprintf(gd, sizeof gd, "gpsd:127.0.0.1:%d", port);
+    CHECK(gps_start(gd, 0) == 0);
+    wait_gps(1, 3);
+    gps_get(&g);
+    CHECK(g.fix && g.lat < -39.9 && g.lon > 174.9);
+    CHECK(fabs(clk_now() - 1798761599) < 2); /* 2026-12-31 23:59:59 */
+    gps_stop();
+    kill(kid, SIGKILL);
+    waitpid(kid, NULL, 0);
+    clk_init();
 }
 
 static void test_fbterm_log(void)
@@ -2414,6 +2595,7 @@ int main(int argc, char **argv)
     test_desktop();
     test_rename_moves();
     test_forms();
+    test_gps_clock();
     test_port_listening();
     test_rmslist();
     test_argv();
