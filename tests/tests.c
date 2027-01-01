@@ -20,6 +20,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "../src/about.h"
@@ -40,6 +41,9 @@
 #include "../src/modems.h"
 #include "../src/pat.h"
 #include "../src/report.h"
+#include "../src/clock.h"
+#include "../src/forms.h"
+#include "../src/gps.h"
 #include "../src/paths.h"
 #include "../src/sysinfo.h"
 #include "../src/util.h"
@@ -1475,6 +1479,393 @@ static void test_direwolf_choice(void)
     free(old);
 }
 
+/* Winlink forms: a made-up template in the standard forms' format
+ * (tests/fixtures/forms), filled and built as Pat would. QSO-Pat's ICS-213,
+ * FEMA, ICS-205, 213RR and GPS position messages matched Pat's own byte
+ * for byte when checked against Pat 1.1.0 and forms 1.1.23.0. */
+static void test_forms(void)
+{
+    current = "Winlink forms";
+    char root[ZL_PATH], p[ZL_PATH], err[256];
+    scopy(root, sizeof root, "fixtures/forms"); /* tests run in tests/ */
+    strv dirs, forms;
+    sv_init(&dirs);
+    sv_init(&forms);
+    CHECK(forms_list(root, &dirs, &forms) == 1);
+    CHECK(dirs.n == 1 && !strcmp(dirs.v[0], "Test Forms") && forms.n == 0); /* no Changelog.txt */
+    sv_clear(&dirs);
+    snprintf(p, sizeof p, "%s/Test Forms", root);
+    forms_list(p, &dirs, &forms);
+    CHECK(forms.n == 4 && !strcmp(forms.v[1], "READ ME.txt") && !strcmp(forms.v[3], "Test 213.txt"));
+    sv_clear(&forms);
+    CHECK(forms_search(root, "213", &forms) == 1);
+    CHECK(forms.n == 1 && !strcmp(forms.v[0], "Test Forms/Test 213.txt"));
+    sv_free(&dirs);
+    sv_free(&forms);
+
+    snprintf(p, sizeof p, "%s/Test Forms/READ ME.txt", root);
+    wform_t f;
+    CHECK(wform_load(p, root, &f, err, sizeof err) == -1);
+    CONTAINS(err, "not a form template");
+
+    snprintf(p, sizeof p, "%s/Test Forms/Test 213.txt", root);
+    CHECK(wform_load(p, root, &f, err, sizeof err) == 0);
+    CHECK_STR(f.title, "Test 213");
+    CHECK(f.seqinc == 1 && !f.scripted);
+    CHECK(f.display_form && ends_with(f.display_form, "/Test213_Viewer.html"));
+    CHECK(f.reply_template && ends_with(f.reply_template, "/Test213_Reply.0"));
+    static const char *const order[] = {"isexercise", "inc_name", "priority", "subjectline", "mdate", "mtime",
+                                        "ch1", "ch2", "message", "themsgsender", "desc-note", "to_call",
+                                        "origin", "attached_text", "attached_file"};
+    CHECK(f.n == 15);
+    for (int i = 0; i < f.n && i < 15; i++) CHECK_STR(f.f[i].name, order[i]);
+    CHECK(wform_visible(&f) == 11); /* not the sender or the three Def: values */
+    ffield_t *x = wform_field(&f, "INC_NAME");
+    CHECK(x && !strcmp(x->label, "1. Incident Name") && !*x->value); /* not the onkeyup's "value" */
+    x = wform_field(&f, "priority");
+    CHECK(x && x->options.n == 3 && !strcmp(x->value, "ROUTINE") && !strcmp(x->options.v[2], "IMMEDIATE"));
+    CHECK_STR(wform_field(&f, "mtime")->label, "Time");
+    CHECK_STR(wform_field(&f, "ch1")->label, "Channel one"); /* <label for> */
+    CHECK_STR(wform_field(&f, "ch2")->label, "Channel two"); /* title */
+    CHECK_STR(wform_field(&f, "to_call")->label, "To call");  /* from its name */
+    CHECK_STR(wform_field(&f, "desc-note")->label, "Tag");
+    x = wform_field(&f, "message");
+    CHECK(x && x->multiline && !x->hidden);
+    x = wform_field(&f, "isexercise");
+    CHECK(x && !x->hidden && x->options.n == 2 && !strcmp(x->options.v[1], "** THIS IS AN EXERCISE **"));
+    CHECK(wform_field(&f, "themsgsender")->hidden);
+
+    setenv("TZ", "UTC", 1);
+    tzset();
+    time_t when = 1767225600; /* 2026-01-01 00:00:00 UTC */
+    wform_prefill(&f, when);
+    CHECK_STR(wform_field(&f, "mdate")->value, "2026-01-01");
+    CHECK_STR(wform_field(&f, "mtime")->value, "00:00");
+    static const char *const set[][2] = {{"to_call", "W1AW"}, {"subjectline", "Road closed"}, {"inc_name", "STORM"},
+                                         {"ch1", "146.520"}, {"message", "Line one\nLine two"},
+                                         {"isexercise", "** THIS IS AN EXERCISE **"}, {"desc-note", "n1"}};
+    for (size_t i = 0; i < sizeof set / sizeof *set; i++) {
+        x = wform_field(&f, set[i][0]);
+        free(x->value);
+        x->value = xstrdup(set[i][1]);
+    }
+    wform_ctx_t c = {"K1ABC", "QSO-Pat 9.9", "1.0.0", "FN42", when, 7, 0, 0, 0};
+    wform_msg_t m;
+    wform_build(&f, &c, &m);
+    CHECK_STR(m.to, "W1AW");
+    CHECK_STR(m.subject, "TEST-213: Road closed - 2026-01-01");
+    /* Text on the Msg: line gets no newline after it: Pat does the same */
+    CHECK_STR(m.body, "GENERAL MESSAGE ** THIS IS AN EXERCISE **"
+                      "1. Incident Name: STORM\n"
+                      "2. Priority: ROUTINE\n"
+                      "3. Subject: Road closed\n"
+                      "4. Date: 2026-01-01  Time: 00:00\n"
+                      "| 146.520 |  |\n"
+                      "Message:\n"
+                      "Line one\nLine two\n"
+                      "Sender: K1ABC  Seq: 007  Tag: n1\n"
+                      "Sent by K1ABC with QSO-Pat 9.9\n");
+    CHECK(m.att_names.n == 2);
+    if (m.att_names.n == 2) {
+        CHECK_STR(m.att_names.v[0], "Notes.txt");
+        CHECK_STR(m.att_data.v[0], "Notes line");
+        CHECK_STR(m.att_names.v[1], "RMS_Express_Form_Test213_Viewer.xml");
+        const char *xml = m.att_data.v[1];
+        CHECK(starts_with(xml, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<RMS_Express_Form>\n"
+                               "    <form_parameters>\n"
+                               "        <xml_file_version>1.0</xml_file_version>\n"
+                               "        <rms_express_version>QSO-Pat 9.9</rms_express_version>\n"
+                               "        <submission_datetime>20260101000000</submission_datetime>\n"
+                               "        <senders_callsign>K1ABC</senders_callsign>\n"
+                               "        <grid_square>FN42</grid_square>\n"
+                               "        <display_form>Test213_Viewer.html</display_form>\n"
+                               "        <reply_template>Test213_Reply.0</reply_template>\n"
+                               "    </form_parameters>\n    <variables>\n"
+                               "        <ch1>146.520</ch1>\n        <ch2></ch2>\n        <desc-note>n1</desc-note>\n"));
+        CONTAINS(xml, "        <message>Line one&#xA;Line two</message>\n");
+        CONTAINS(xml, "        <origin>K1ABC/STORM</origin>\n");
+        CONTAINS(xml, "        <templateversion>1.0.0</templateversion>\n");
+        CONTAINS(xml, "        <themsgsender>K1ABC</themsgsender>\n");
+        CONTAINS(xml, "        <txtstr></txtstr>\n    </variables>\n</RMS_Express_Form>");
+        CHECK(!strstr(xml, "attached_"));
+        CHECK(strstr(xml, "<inc_name>") < strstr(xml, "<isexercise>")); /* sorted by name */
+    }
+    wform_msg_free(&m);
+    wform_free(&f);
+
+    /* the form's script writes the message: its fields are asked instead */
+    snprintf(p, sizeof p, "%s/Test Forms/Scripted.txt", root);
+    CHECK(wform_load(p, root, &f, err, sizeof err) == 0);
+    CHECK(f.scripted && wform_visible(&f) == 3 && !f.display_form);
+    wform_free(&f);
+
+    /* Pat's version file and sequence number */
+    char fd[ZL_PATH], vf[ZL_PATH], v[32];
+    forms_dir(fd, sizeof fd);
+    CHECK(starts_with(fd, getenv("XDG_DATA_HOME")) && ends_with(fd, "/pat/Standard_Forms"));
+    CHECK(!forms_version(v, sizeof v) && !*v);
+    mkdirs(fd, 0755);
+    snprintf(vf, sizeof vf, "%s/Standard_Forms_Version.dat", fd);
+    write_file(vf, "1.1.6\t.0\n", 9, 0644);
+    CHECK(forms_version(v, sizeof v));
+    CHECK_STR(v, "1.1.6.0");
+    CHECK(forms_seq_get() == 0);
+    forms_seq_add(2);
+    forms_seq_add(1);
+    CHECK(forms_seq_get() == 3);
+
+    /* catalog requests */
+    const char *g[16];
+    int ng = catalog_groups(g, 16), weather = 0, prop = 0;
+    CHECK(ng >= 5);
+    for (int i = 0; i < CATALOG_COUNT; i++) {
+        weather += !strcmp(CATALOG[i].group, "Weather");
+        if (!strcmp(CATALOG[i].body, "PROP_3DAY"))
+            prop = !strcmp(CATALOG[i].to, "INQUIRY") && !strcmp(CATALOG[i].subject, "REQUEST");
+    }
+    CHECK(weather >= 70 && prop);
+    double la, lo;
+    CHECK(locator_to_latlon("FN42", &la, &lo) == 0 && la == 42.5 && lo == -71);
+    CHECK(locator_to_latlon("fn42ab", &la, &lo) == 0 && la > 42 && la < 42.1 && lo > -72 && lo < -71.8);
+    CHECK(locator_to_latlon("ZZ99", &la, &lo) == -1 && locator_to_latlon("FN4", &la, &lo) == -1);
+    char *gr = grib_request("FN42", 3, "WIND,PRESS");
+    CHECK_STR(gr ? gr : "(null)", "send gfs:40N,46N,74W,68W|2,2|24,48,72|WIND,PRESS");
+    free(gr);
+    CHECK(grib_request("nope", 3, "WIND") == NULL);
+
+    /* posting with attachments: a stand-in pat records its arguments */
+    char bindir[ZL_PATH], fake[ZL_PATH], log[ZL_PATH];
+    path_join(bindir, sizeof bindir, sandbox, "patbin");
+    mkdirs(bindir, 0755);
+    path_join(fake, sizeof fake, bindir, "pat");
+    path_join(log, sizeof log, sandbox, "pat-args.txt");
+    char *script = xasprintf("#!/bin/sh\nprintf '%%s\\n' \"$@\" > '%s'\ncat > '%s.body'\necho 'Message posted'\n", log, log);
+    write_file(fake, script, strlen(script), 0755);
+    free(script);
+    char *old = xstrdup(getenv("PATH") ? getenv("PATH") : "/usr/bin:/bin");
+    char *path = xasprintf("%s:%s", bindir, old);
+    setenv("PATH", path, 1);
+    free(path);
+    pat_binary_reset();
+    strv to, files;
+    sv_init(&to);
+    sv_init(&files);
+    sv_push(&to, "W1AW");
+    sv_push(&files, "/tmp/RMS_Express_Form_X.xml");
+    char msg[256];
+    CHECK(pat_compose_files(&to, "TEST", "body", NULL, 0, &files, msg, sizeof msg) == 0);
+    CHECK_STR(msg, "Message posted");
+    char *args = read_file(log, NULL);
+    CHECK(args && strstr(args, "compose\n--subject\nTEST\n--attachment\n/tmp/RMS_Express_Form_X.xml\nW1AW\n"));
+    free(args);
+    sv_free(&to);
+    sv_free(&files);
+    setenv("PATH", old, 1);
+    free(old);
+    pat_binary_reset();
+}
+
+/* An NMEA sentence with its checksum. */
+static void nmea(char *out, size_t n, const char *body)
+{
+    unsigned cs = 0;
+    for (const char *p = body; *p; p++) cs ^= (unsigned char)*p;
+    snprintf(out, n, "$%s*%02X", body, cs);
+}
+
+static void wait_gps(int fix, double secs)
+{
+    double t0 = clk_mono();
+    gps_state_t g;
+    do {
+        usleep(20000);
+        gps_get(&g);
+    } while (g.fix != fix && clk_mono() - t0 < secs);
+}
+
+/* GPS time and position (from QSO-Zero's reader): the clock forms use. */
+static void test_gps_clock(void)
+{
+    current = "GPS and clock";
+    char l[128], g7[7], s[64];
+    clk_init();
+    gps_reset();
+    CHECK(clk_source() != CLK_GPS);
+    CHECK(fabs(clk_now() - (double)time(NULL)) < 2);
+
+    latlon_to_grid(42.5, -71.0, g7);
+    CHECK_STR(g7, "FN42mm");
+    gps_format(0, 41.1234, -73.4567, s, sizeof s);
+    CHECK_STR(s, "41.1234 -73.4567");
+    gps_format(1, 41.1234, -73.4567, s, sizeof s);
+    CHECK_STR(s, "41.1234N 73.4567W");
+    gps_format(2, 46.3795, -121.5835, s, sizeof s);
+    CHECK_STR(s, "46-22.77N 121-35.01W");
+
+    /* no fix yet: time not trusted */
+    nmea(l, sizeof l, "GPRMC,123519.00,V,,,,,,,010126,,,N");
+    gps_feed_line(l, clk_mono());
+    gps_state_t g;
+    gps_get(&g);
+    CHECK(!g.fix && !g.time_valid && clk_source() != CLK_GPS);
+    /* a bad checksum is ignored */
+    gps_feed_line("$GPRMC,123519.00,A,4230.000,N,07100.000,W,0.0,0.0,010126,,,A*00", clk_mono());
+    gps_get(&g);
+    CHECK(!g.fix);
+    /* a fix: 2026-01-01 12:35:19 UTC, 42.5 N 71 W */
+    nmea(l, sizeof l, "GNRMC,123519.00,A,4230.000,N,07100.000,W,0.0,0.0,010126,,,A");
+    gps_feed_line(l, clk_mono());
+    nmea(l, sizeof l, "GNGGA,123519.00,4230.000,N,07100.000,W,1,07,1.0,10.0,M,0.0,M,,");
+    gps_feed_line(l, clk_mono());
+    gps_get(&g);
+    CHECK(g.fix && g.sats == 7 && fabs(g.lat - 42.5) < 1e-6 && fabs(g.lon + 71) < 1e-6);
+    CHECK_STR(g.grid, "FN42mm");
+    CHECK(clk_source() == CLK_GPS);
+    /* 2026-01-01 12:35:19 = 1767270919, plus the time since the burst (and 50 ms latency) */
+    CHECK(fabs(clk_now() - 1767270919.05) < 1);
+    CHECK(clk_time() >= 1767270919 && clk_time() <= 1767270920);
+    CHECK(fabs(clk_offset() + ((double)time(NULL) - 1767270919)) < 2);
+    if (!clk_sys_synced()) CHECK(clk_sys_error() != 0); /* this system clock is years off that GPS */
+    else CHECK(clk_sys_error() == 0);
+
+    /* the form's GPS tags, as Pat makes them */
+    char root[ZL_PATH], p[ZL_PATH], err[256];
+    scopy(root, sizeof root, "fixtures/forms");
+    snprintf(p, sizeof p, "%s/Test Forms/GPS.txt", root);
+    wform_t f;
+    CHECK(wform_load(p, root, &f, err, sizeof err) == 0);
+    wform_ctx_t c = {"K1ABC", "QSO-Pat 9.9", "1.0.0", "FN42", clk_time(), 0, 1, g.lat, g.lon};
+    wform_msg_t m;
+    wform_build(&f, &c, &m);
+    CHECK_STR(m.body, "YES|42-30.00N 071-00.00W|42.5000N 71.0000W|42.5000 -71.0000|42.5000|-71.0000|12:35:19Z");
+    wform_msg_free(&m);
+    c.has_pos = 0;
+    wform_build(&f, &c, &m);
+    CHECK(starts_with(m.body, "NO||||||"));
+    wform_msg_free(&m);
+    wform_free(&f);
+
+    /* "auto": the cap's port when its power switch exists, else none */
+    char fake[ZL_PATH], dev[64];
+    int baud = 0;
+    path_join(fake, sizeof fake, sandbox, "gpsroot");
+    gps_auto(fake, dev, sizeof dev, &baud);
+    CHECK_STR(dev, "");
+    snprintf(p, sizeof p, "%s/sys/class/leds/ext_5v_out", fake);
+    mkdirs(p, 0755);
+    snprintf(p, sizeof p, "%s%s", fake, GPS_CAP_POWER);
+    write_file(p, "0\n", 2, 0644);
+    gps_auto(fake, dev, sizeof dev, &baud);
+    CHECK_STR(dev, GPS_CAP_PORT);
+    CHECK(baud == 115200);
+    /* the power switch: off -> switched on; on -> left alone */
+    CHECK(gps_power_on(p) == 1);
+    char *v = read_file(p, NULL);
+    CHECK(v && v[0] == '1');
+    free(v);
+    CHECK(gps_power_on(p) == 0);
+    CHECK(gps_power_on("/nonexistent/brightness") == -1);
+
+    /* a serial GPS: NMEA through a pty, read by the thread */
+    clk_init();
+    gps_reset();
+    int mfd = posix_openpt(O_RDWR | O_NOCTTY);
+    CHECK(mfd >= 0 && grantpt(mfd) == 0 && unlockpt(mfd) == 0);
+    char *slave = ptsname(mfd);
+    CHECK(gps_start(slave, 9600) == 0 && gps_running());
+    CHECK_STR(gps_device(), slave);
+    nmea(l, sizeof l, "GPRMC,010203.00,A,3530.000,N,08330.000,W,0.0,0.0,020126,,,A");
+    char line[160];
+    snprintf(line, sizeof line, "%s\r\n", l);
+    CHECK(write(mfd, line, strlen(line)) == (ssize_t)strlen(line));
+    wait_gps(1, 3);
+    gps_get(&g);
+    CHECK(g.fix && !strcmp(g.grid, "EM85gm"));
+    CHECK(gps_data() == GPS_DATA_OK);
+    CHECK(fabs(clk_now() - 1767315723) < 2); /* 2026-01-02 01:02:03 */
+    gps_stop();
+    CHECK(!gps_running());
+    gps_get(&g);
+    CHECK(!g.fix);
+    close(mfd);
+    /* silence means no data */
+    mfd = posix_openpt(O_RDWR | O_NOCTTY);
+    grantpt(mfd), unlockpt(mfd);
+    double q = gps_quiet_s;
+    gps_quiet_s = 0.3;
+    CHECK(gps_start(ptsname(mfd), 115200) == 0);
+    usleep(600000);
+    CHECK(gps_data() == GPS_DATA_NONE);
+    snprintf(line, sizeof line, "garbage at the wrong baud\r\n");
+    for (int i = 0; i < 8; i++) {
+        CHECK(write(mfd, line, strlen(line)) > 0);
+        usleep(50000);
+    }
+    CHECK(gps_data() == GPS_DATA_BAD);
+    gps_stop();
+    gps_quiet_s = q;
+    close(mfd);
+    /* checks at an interval: the port closes once it has the time and a
+     * position, the fix stays, and it opens again at the next check */
+    mfd = posix_openpt(O_RDWR | O_NOCTTY);
+    grantpt(mfd), unlockpt(mfd);
+    clk_init();
+    gps_set_interval(2);
+    CHECK(gps_start(ptsname(mfd), 9600) == 0 && !gps_idle());
+    nmea(l, sizeof l, "GPRMC,010203.00,A,3530.000,N,08330.000,W,0.0,0.0,020126,,,A");
+    char l2[128];
+    nmea(l2, sizeof l2, "GPGGA,010203.00,3530.000,N,08330.000,W,1,09,1.0,10.0,M,0.0,M,,");
+    snprintf(line, sizeof line, "%s\r\n%s\r\n", l, l2);
+    CHECK(write(mfd, line, strlen(line)) == (ssize_t)strlen(line));
+    double t0 = clk_mono();
+    while (!gps_idle() && clk_mono() - t0 < 3) usleep(20000);
+    CHECK(gps_idle());
+    gps_get(&g);
+    CHECK(g.fix && g.sats == 9 && gps_data() == GPS_DATA_OK && clk_source() == CLK_GPS);
+    t0 = clk_mono();
+    while (gps_idle() && clk_mono() - t0 < 4) usleep(20000);
+    CHECK(!gps_idle()); /* the next check */
+    gps_stop();
+    gps_set_interval(0);
+    close(mfd);
+    CHECK(gps_start("/nonexistent/ttyGPS", 9600) == -1 && !gps_running());
+    CONTAINS(gps_error(), "not there");
+
+    /* gpsd: asked to WATCH with NMEA, its sentences read the same way */
+    int port = free_port();
+    int ls = socket(AF_INET, SOCK_STREAM, 0), one = 1;
+    setsockopt(ls, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    CHECK(bind(ls, (struct sockaddr *)&a, sizeof a) == 0 && listen(ls, 2) == 0);
+    pid_t kid = fork();
+    if (kid == 0) {
+        int cfd = accept(ls, NULL, NULL);
+        char req[256] = "";
+        ssize_t r = read(cfd, req, sizeof req - 1);
+        if (r > 0 && strstr(req, "?WATCH=") && strstr(req, "\"nmea\":true")) {
+            char body[128], out[256];
+            nmea(body, sizeof body, "GPRMC,235959.00,A,4000.000,S,17500.000,E,0.0,0.0,311226,,,A");
+            snprintf(out, sizeof out, "{\"class\":\"VERSION\"}\n%s\r\n", body);
+            if (write(cfd, out, strlen(out)) < 0) _exit(1);
+        }
+        sleep(3);
+        _exit(0);
+    }
+    close(ls);
+    clk_init();
+    char gd[64];
+    snprintf(gd, sizeof gd, "gpsd:127.0.0.1:%d", port);
+    CHECK(gps_start(gd, 0) == 0);
+    wait_gps(1, 3);
+    gps_get(&g);
+    CHECK(g.fix && g.lat < -39.9 && g.lon > 174.9);
+    CHECK(fabs(clk_now() - 1798761599) < 2); /* 2026-12-31 23:59:59 */
+    gps_stop();
+    kill(kid, SIGKILL);
+    waitpid(kid, NULL, 0);
+    clk_init();
+}
+
 static void test_fbterm_log(void)
 {
     current = "framebuffer start/end log";
@@ -2235,6 +2626,8 @@ int main(int argc, char **argv)
     test_profiles();
     test_desktop();
     test_rename_moves();
+    test_forms();
+    test_gps_clock();
     test_port_listening();
     test_rmslist();
     test_argv();

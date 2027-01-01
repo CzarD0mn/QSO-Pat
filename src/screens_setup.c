@@ -2,8 +2,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "about.h"
+#include "clock.h"
+#include "gps.h"
 #include "busy.h"
 #include "desktop.h"
 #include "devices.h"
@@ -89,6 +92,14 @@ char *doctor_report(const config_t *c)
         free(use);
         sv_free(&dw);
     }
+    /* the clock forms use, and the GPS */
+    char gs[160];
+    zl_gps_probe(gs, sizeof gs, 5);
+    sb_printf(&b, "\nClock: %s (GPS = GPS time, NET = network time, SYS = neither)\n",
+              clk_source_name(clk_source()));
+    sb_printf(&b, "  GPS setting %s%s%s\n", cfg_str(c, "gps.port", "auto"), *gs ? ": " : "", gs);
+    if (clk_sys_error())
+        sb_printf(&b, "  ! The system clock is %+lds off the GPS; Pat dates messages by it\n", clk_sys_error());
     /* Every kind of sound device, whatever the scan setting. */
     dev_opt_t o[DEV_MAX];
     unsigned all = SCAN_USB | SCAN_BUILTIN | SCAN_HDMI;
@@ -644,10 +655,123 @@ static void e_call(screen_t *s)
     free(v);
 }
 
+/* GPS: auto (gpsd if it reads a GPS, else the CardputerZero cap), off,
+ * gpsd, or a serial port. */
+static void v_gps(screen_t *s, char *b, size_t n)
+{
+    (void)s;
+    char st[128];
+    zl_gps_status(st, sizeof st);
+    const char *p = cfg_str(&ZL.cfg, "gps.port", "auto");
+    if (!strcmp(p, "off")) scopy(b, n, "off");
+    else if (*st) snprintf(b, n, "%s: %s", p, st);
+    else snprintf(b, n, "%s (none found)", p);
+}
+static int vis_gpsbaud(screen_t *s)
+{
+    (void)s;
+    const char *p = cfg_str(&ZL.cfg, "gps.port", "auto");
+    return strcmp(p, "auto") && strcmp(p, "off") && strncmp(p, "gpsd", 4);
+}
+static void v_gpsbaud(screen_t *s, char *b, size_t n) { (void)s; snprintf(b, n, "%ld", cfg_int(&ZL.cfg, "gps.baud", 115200)); }
+
+static void e_gps(screen_t *s)
+{
+    (void)s;
+    enum { MAXO = DEV_MAX + 16 };
+    static char vals[MAXO][128], labs[MAXO][200];
+    const char *labels[MAXO];
+    int n = 0;
+    snprintf(vals[n], 128, "auto"), snprintf(labs[n++], 200, "auto   gpsd, else the CardputerZero cap");
+    snprintf(vals[n], 128, "off"), snprintf(labs[n++], 200, "off    the system clock only");
+    snprintf(vals[n], 128, "gpsd"), snprintf(labs[n++], 200, "gpsd   shared (uConsole AIO v2, USB GPS)");
+    /* the Pi's own UARTs: the cap on the CardputerZero, the AIO v2 on a uConsole */
+    char model[128] = "";
+    char *m = read_file("/proc/device-tree/model", NULL);
+    if (m) scopy(model, sizeof model, m);
+    free(m);
+    const char *aio = strstr(model, "Compute Module 5") ? "/dev/ttyAMA0" : strstr(model, "Compute Module 4") ? "/dev/ttyS0" : "";
+    static const char *const uarts[] = {"/dev/serial0", "/dev/ttyAMA0", "/dev/ttyS0"};
+    for (int i = 0; i < 3; i++) {
+        if (access(uarts[i], F_OK)) continue;
+        const char *d = !strcmp(uarts[i], GPS_CAP_PORT) && !access(GPS_CAP_POWER, F_OK) ? "the LoRa/GPS cap (115200)"
+                        : !strcmp(uarts[i], aio) ? "AIO v2 GPS (if gpsd doesn't have it)"
+                                                 : "on-board UART";
+        snprintf(vals[n], 128, "%s", uarts[i]), snprintf(labs[n++], 200, "%s  %s", uarts[i], d);
+    }
+    dev_opt_t o[DEV_MAX];
+    int k = dev_serial_list(dev_root(), NULL, o, DEV_MAX);
+    for (int i = 0; i < k && n < MAXO; i++)
+        snprintf(vals[n], 128, "%s", o[i].value), snprintf(labs[n++], 200, "%s  %s", o[i].label, o[i].desc);
+    int cur = 0;
+    for (int i = 0; i < n; i++) {
+        labels[i] = labs[i];
+        if (!strcmp(vals[i], cfg_str(&ZL.cfg, "gps.port", "auto"))) cur = i;
+    }
+    int c = ui_choose("GPS (time for forms, position)", labels, n, cur);
+    if (c < 0) return;
+    cfg_set_str(&ZL.cfg, "gps.port", vals[c]);
+    if (!strcmp(vals[c], GPS_CAP_PORT)) cfg_set_int(&ZL.cfg, "gps.baud", 115200);
+    changed();
+    zl_gps_apply();
+}
+
+static void e_gpsbaud(screen_t *s)
+{
+    (void)s;
+    static const char *const o[] = {"4800", "9600", "19200", "38400", "57600", "115200"};
+    static const long r[] = {4800, 9600, 19200, 38400, 57600, 115200};
+    int cur = 5;
+    for (int i = 0; i < 6; i++)
+        if (cfg_int(&ZL.cfg, "gps.baud", 115200) == r[i]) cur = i;
+    int c = ui_choose("GPS baud (most GPS: 9600; the cap: 115200)", o, 6, cur);
+    if (c < 0) return;
+    cfg_set_int(&ZL.cfg, "gps.baud", r[c]);
+    changed();
+    gps_stop(); /* start again at the new speed */
+    zl_gps_apply();
+}
+
+static int vis_gpsint(screen_t *s)
+{
+    (void)s;
+    return strcmp(cfg_str(&ZL.cfg, "gps.port", "auto"), "off") != 0;
+}
+static const long GPS_INTERVALS[] = {0, 30, 60, 300, 600, 900, 1800};
+static const char *const GPS_INTERVAL_NAMES[] = {"continuous", "30 s", "1 min", "5 min", "10 min", "15 min", "30 min"};
+static void v_gpsint(screen_t *s, char *b, size_t n)
+{
+    (void)s;
+    long v = cfg_int(&ZL.cfg, "gps.interval", 300);
+    for (int i = 0; i < 7; i++)
+        if (v == GPS_INTERVALS[i]) {
+            snprintf(b, n, "every %s", GPS_INTERVAL_NAMES[i]);
+            if (!i) scopy(b, n, "continuous");
+            return;
+        }
+    snprintf(b, n, "every %ld s", v);
+}
+static void e_gpsint(screen_t *s)
+{
+    (void)s;
+    int cur = 3;
+    for (int i = 0; i < 7; i++)
+        if (cfg_int(&ZL.cfg, "gps.interval", 300) == GPS_INTERVALS[i]) cur = i;
+    int c = ui_choose("Check the GPS every (time and position)", GPS_INTERVAL_NAMES, 7, cur);
+    if (c < 0) return;
+    cfg_set_int(&ZL.cfg, "gps.interval", GPS_INTERVALS[c]);
+    changed();
+    zl_gps_apply();
+}
+
 static void e_grid(screen_t *s)
 {
     (void)s;
-    char *v = ui_prompt("Maidenhead grid (e.g. EM12ab)", cfg_str(&ZL.cfg, "station.locator", ""), 0);
+    gps_state_t g;
+    gps_get(&g);
+    const char *cur = cfg_str(&ZL.cfg, "station.locator", "");
+    char *v = ui_prompt(g.fix ? "Maidenhead grid (the GPS's is filled in)" : "Maidenhead grid (e.g. EM12ab)",
+                        g.fix ? g.grid : cur, 0);
     if (!v) return;
     if (!valid_locator(v)) ui_message("Grid must look like EM12 or EM12ab.", NULL);
     else {
@@ -979,6 +1103,9 @@ static void e_about(screen_t *s)
 static const field_t SETTINGS_FIELDS[] = {
     {"Callsign", v_call, e_call, NULL},
     {"Grid", v_grid, e_grid, NULL},
+    {"GPS", v_gps, e_gps, NULL},
+    {"GPS baud", v_gpsbaud, e_gpsbaud, vis_gpsbaud},
+    {"GPS check", v_gpsint, e_gpsint, vis_gpsint},
     {"Password", v_pw, e_pw, NULL},
     {"Profile", v_profile, e_profile, NULL},
     {"Audio in", v_in, e_in, NULL},

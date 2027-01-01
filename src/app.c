@@ -2,7 +2,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
+#include "clock.h"
+#include "gps.h"
 #include "pat.h"
 #include "sysinfo.h"
 #include "zl.h"
@@ -29,6 +32,74 @@ void zl_save(void)
     write_generated_configs(&ZL.cfg);
     if (pat_binary() && *cfg_callsign(&ZL.cfg) && pat_sync(&ZL.cfg) < 0)
         ui_notify("Pat config not updated");
+}
+
+void zl_gps_apply(void)
+{
+    if (ZL.no_gps) return;
+    const char *port = cfg_str(&ZL.cfg, "gps.port", "auto");
+    char dev[128];
+    int baud = (int)cfg_int(&ZL.cfg, "gps.baud", 115200);
+    if (!strcmp(port, "auto")) gps_auto("", dev, sizeof dev, &baud);
+    else if (!strcmp(port, "off")) *dev = 0;
+    else scopy(dev, sizeof dev, port);
+    static long running_interval = -1;
+    long interval = cfg_int(&ZL.cfg, "gps.interval", 300);
+    if (gps_running() && !strcmp(dev, gps_device()) && interval == running_interval) return;
+    gps_stop();
+    gps_set_interval((int)interval);
+    running_interval = interval;
+    if (*dev) gps_start(dev, baud);
+}
+
+void zl_gps_probe(char *b, size_t n, double secs)
+{
+    if (gps_running()) { /* the app is reading it already */
+        zl_gps_status(b, n);
+        return;
+    }
+    const char *port = cfg_str(&ZL.cfg, "gps.port", "auto");
+    char dev[128];
+    int baud = (int)cfg_int(&ZL.cfg, "gps.baud", 115200);
+    if (!strcmp(port, "auto")) gps_auto("", dev, sizeof dev, &baud);
+    else if (!strcmp(port, "off")) *dev = 0;
+    else scopy(dev, sizeof dev, port);
+    *b = 0;
+    if (!*dev) return;
+    double q = gps_quiet_s;
+    gps_quiet_s = secs < 3 ? secs : 3; /* silence shows sooner */
+    gps_set_interval(0);
+    if (gps_start(dev, baud) == 0) {
+        gps_state_t g;
+        double t0 = clk_mono();
+        do {
+            usleep(100000);
+            gps_get(&g);
+        } while (!(g.fix && g.sats) && clk_mono() - t0 < secs);
+    }
+    zl_gps_status(b, n);
+    gps_stop();
+    gps_quiet_s = q;
+}
+
+void zl_gps_status(char *b, size_t n)
+{
+    *b = 0;
+    if (!gps_running()) {
+        if (*gps_device() && *gps_error()) snprintf(b, n, "GPS %s: %s", gps_device(), gps_error());
+        return;
+    }
+    gps_state_t g;
+    gps_get(&g);
+    gps_data_t d = gps_data();
+    if (d == GPS_DATA_NONE) snprintf(b, n, "GPS: no data from %s", gps_device());
+    else if (d == GPS_DATA_BAD) snprintf(b, n, "GPS: unreadable data (baud?)");
+    else if (g.fix) {
+        long age = (long)(clk_mono() - g.fix_mono);
+        if (age >= 90) snprintf(b, n, "GPS %s, %d sats, %ld min ago", g.grid, g.sats, age / 60);
+        else snprintf(b, n, "GPS %s, %d sats", g.grid, g.sats);
+    }
+    else snprintf(b, n, "GPS: no fix yet%s", g.sats ? "" : " (needs sky)");
 }
 
 int zl_layout_pref(void)
@@ -73,6 +144,28 @@ void zl_sidebar(WINDOW *w, int h, int wd)
     if (*profile_active(&ZL.cfg)) {
         snprintf(buf, sizeof buf, " Radio: %s", profile_active(&ZL.cfg));
         put(w, y++, 1, buf, A_NORMAL, wd - 2);
+    }
+    y++;
+    /* Clock: where the time comes from (GPS, NET = network time, SYS =
+     * neither), UTC, and the GPS */
+    put(w, y++, 1, "Clock", A(C_ACCENT, A_BOLD), wd - 2);
+    time_t now = clk_time();
+    struct tm ut;
+    gmtime_r(&now, &ut);
+    clk_source_t src = clk_source();
+    snprintf(buf, sizeof buf, " %s %02d:%02dZ", clk_source_name(src), ut.tm_hour, ut.tm_min);
+    put(w, y++, 1, buf, src == CLK_SYS ? A(C_WARN, 0) : A_NORMAL, wd - 2);
+    char gs[128];
+    zl_gps_status(gs, sizeof gs);
+    if (*gs) {
+        char ind[130];
+        snprintf(ind, sizeof ind, " %s", gs);
+        put(w, y++, 1, ind, A_NORMAL, wd - 2);
+    }
+    long off = clk_sys_error();
+    if (off) {
+        snprintf(buf, sizeof buf, " ! system clock %+lds", off);
+        put(w, y++, 1, buf, A(C_WARN, A_BOLD), wd - 2);
     }
     y++;
     put(w, y++, 1, "Mail", A(C_ACCENT, A_BOLD), wd - 2);
@@ -186,9 +279,9 @@ typedef struct {
     msglist_t recent; /* large layout: inbox preview */
 } home_t;
 
-enum { H_INBOX, H_OUTBOX, H_COMPOSE, H_CONNECT, H_MODEMS, H_FOLDERS, H_SETTINGS, H_SETUP, H_QUIT, H_COUNT };
+enum { H_INBOX, H_OUTBOX, H_COMPOSE, H_FORMS, H_CONNECT, H_MODEMS, H_FOLDERS, H_SETTINGS, H_SETUP, H_QUIT, H_COUNT };
 static const char *const HOME_LABELS[H_COUNT] = {
-    "Inbox", "Outbox", "Compose", "Connect (send/receive)", "Modems",
+    "Inbox", "Outbox", "Compose", "Forms & requests", "Connect (send/receive)", "Modems",
     "Sent & archive", "Settings", "Setup & install", "Quit",
 };
 
@@ -248,6 +341,7 @@ static void home_open(home_t *hm, int i)
     case H_INBOX: ui_push(folder_new("in")); break;
     case H_OUTBOX: ui_push(folder_new("out")); break;
     case H_COMPOSE: ui_push(compose_new("", "", "")); break;
+    case H_FORMS: ui_push(forms_new()); break;
     case H_CONNECT: ui_push(connect_new()); break;
     case H_MODEMS: ui_push(modems_new()); break;
     case H_FOLDERS: {

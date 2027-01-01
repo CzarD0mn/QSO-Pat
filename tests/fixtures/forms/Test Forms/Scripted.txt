@@ -1,0 +1,4 @@
+Form:Scripted.html
+Subject: <var Subjectline>
+To: <var Mailthisto>
+Msg: <var MsgToSend>

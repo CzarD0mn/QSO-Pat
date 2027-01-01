@@ -1,0 +1,2 @@
+Subject: GPS
+Msg:<GPSValid>|<GPS>|<GPS_DECIMAL>|<GPS_SIGNED_DECIMAL>|<Latitude>|<Longitude>|<UTime>

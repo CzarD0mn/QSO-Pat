@@ -371,6 +371,12 @@ int pat_rmslist(int t, const config_t *c, const char *band, gateway_t **out, cha
 int pat_compose(const strv *to, const char *subject, const char *body, const strv *cc, int p2p,
                 char *msg, size_t n)
 {
+    return pat_compose_files(to, subject, body, cc, p2p, NULL, msg, n);
+}
+
+int pat_compose_files(const strv *to, const char *subject, const char *body, const strv *cc, int p2p,
+                      const strv *files, char *msg, size_t n)
+{
     if (!pat_binary()) {
         scopy(msg, n, "pat is not installed");
         return -1;
@@ -390,6 +396,10 @@ int pat_compose(const strv *to, const char *subject, const char *body, const str
         sv_push(&a, cc->v[i]);
     }
     if (p2p) sv_push(&a, "--p2p-only");
+    for (int i = 0; files && i < files->n; i++) {
+        sv_push(&a, "--attachment");
+        sv_push(&a, files->v[i]);
+    }
     for (int i = 0; i < to->n; i++) sv_push(&a, to->v[i]);
     /* With options given, Pat reads the body from stdin like mail(1). */
     char *input = (*body && body[strlen(body) - 1] == '\n') ? xstrdup(body) : xasprintf("%s\n", body);

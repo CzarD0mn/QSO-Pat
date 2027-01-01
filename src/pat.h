@@ -64,5 +64,8 @@ void gateway_label(const gateway_t *g, char *out, size_t n);
 
 int pat_compose(const strv *to, const char *subject, const char *body, const strv *cc,
                 int p2p_only, char *msg, size_t n);
+/* The same, with files attached (Pat names each by its file name). */
+int pat_compose_files(const strv *to, const char *subject, const char *body, const strv *cc, int p2p_only,
+                      const strv *files, char *msg, size_t n);
 
 #endif
