@@ -3,7 +3,7 @@
 #            install:    sudo make install [PREFIX=/usr/local]
 #            package:    make deb | make deb-rc [RC=n] | make deb-release   (see docs/PACKAGING.md)
 
-VERSION  := 0.6.1
+VERSION  := 0.6.2
 # Shown on the About screen. build-deb.sh passes its own; CHANNEL is test, rc
 # or release there, and empty for a build by hand.
 CHANNEL  ?=

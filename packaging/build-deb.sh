@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build the QSO-Pat .deb, but only after every check has passed.
 #
-#   packaging/build-deb.sh test        test build:        0.6.1~git20261208.1624.d65fc83
-#   packaging/build-deb.sh rc [N]      release candidate: 0.6.1~rcN (default: one past the v0.6.1-rc* tags)
-#   packaging/build-deb.sh release     release:           0.6.1
+#   packaging/build-deb.sh test        test build:        0.6.2~git20261208.1624.d65fc83
+#   packaging/build-deb.sh rc [N]      release candidate: 0.6.2~rcN (default: one past the v0.6.2-rc* tags)
+#   packaging/build-deb.sh release     release:           0.6.2
 #
 #   --out DIR      where the .deb goes (default: dist/)
 #   --offline      skip the store's online policy scripts (test builds only)

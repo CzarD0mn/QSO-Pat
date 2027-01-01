@@ -25,7 +25,7 @@
 #include "zl.h"
 
 #ifndef ZL_VERSION
-#define ZL_VERSION "0.6.1"
+#define ZL_VERSION "0.6.2"
 #endif
 
 static void usage(FILE *f)
